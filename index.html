@@ -1,0 +1,2086 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Bomba Centrífuga | CI3001 - Termofluidos 2 | Universidad EAFIT</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- KaTeX para renderizado matemático -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <!-- FontAwesome para iconografía de ingeniería -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        eafit: {
+                            navy: '#002855',
+                            blue: '#0066CC',
+                            light: '#EBF3FA',
+                            gold: '#D4A017',
+                            slate: '#F4F6F9'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #F4F6F9;
+            color: #1E293B;
+        }
+        /* Custom Range Sliders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            background: #CBD5E1;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #0066CC;
+            cursor: pointer;
+            border: 2px solid #FFFFFF;
+            box-shadow: 0 1px 4px rgba(0, 40, 85, 0.35);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background: #002855;
+        }
+        /* Scrollbars discretas */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94A3B8;
+            border-radius: 4px;
+        }
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+            contain: layout paint;
+        }
+        /* El canvas se saca del flujo: su tamaño interno (píxeles * dpr) ya no puede
+           influir en el alto/ancho del contenedor, evitando el crecimiento continuo. */
+        .canvas-container > canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .tab-active {
+            background-color: #FFFFFF;
+            color: #002855;
+            border-bottom: 3px solid #0066CC;
+            font-weight: 700;
+        }
+        .tab-inactive {
+            color: #CBD5E1;
+        }
+        .tab-inactive:hover { color: #FFFFFF; }
+        .katex-display {
+            margin: 0.5rem 0 !important;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+    <!-- ENCABEZADO ACADÉMICO INSTITUCIONAL -->
+    <header class="bg-eafit-navy text-white shadow-lg border-b-4 border-eafit-gold">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="flex items-start sm:items-center gap-3.5">
+                    <div class="bg-white/10 p-3 rounded-xl border border-white/20 shrink-0 hidden sm:flex items-center justify-center">
+                        <i class="fa-solid fa-fan text-2xl text-eafit-gold animate-spin" style="animation-duration: 9s;"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                            <span class="px-2.5 py-0.5 text-xs font-bold tracking-wider uppercase bg-eafit-blue text-white rounded-md">
+                                CI3001 - Termofluidos 2
+                            </span>
+                            <span class="text-xs sm:text-sm text-blue-200 font-medium">
+                                Ingeniería Mecánica • Universidad EAFIT
+                            </span>
+                        </div>
+                        <h1 class="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight text-white leading-snug">
+                            Simulador de Bomba Centrífuga: Dinámica de Fluidos en el Impulsor, Triángulos de Velocidades y Diseño
+                        </h1>
+                    </div>
+                </div>
+
+                <!-- Botones de utilidad rápida -->
+                <div class="flex flex-wrap items-center gap-2 self-start lg:self-center">
+                    <button id="btnResetDefaults" class="px-3 py-2 bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium rounded-lg border border-white/20 transition flex items-center gap-1.5" title="Restaurar valores nominales de diseño">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>Nominal</span>
+                    </button>
+                    <button id="btnExportCSV" class="px-3.5 py-2 bg-eafit-blue hover:bg-blue-600 text-white text-xs sm:text-sm font-semibold rounded-lg shadow transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-csv"></i>
+                        <span>Exportar CSV</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- NAVEGACIÓN DE PESTAÑAS PEDAGÓGICAS -->
+            <nav class="flex overflow-x-auto mt-4 -mb-4 gap-1 border-t border-white/15 pt-2" role="tablist">
+                <button id="tab-btn-1" onclick="switchTab(1)" class="tab-active px-4 py-2.5 text-xs sm:text-sm rounded-t-lg transition whitespace-nowrap flex items-center gap-2">
+                    <i class="fa-solid fa-compass-drafting text-eafit-blue"></i>
+                    <span>1. Laboratorio Interactivo (Impulsor, Triángulos y Curvas)</span>
+                </button>
+                <button id="tab-btn-2" onclick="switchTab(2)" class="tab-inactive hover:text-white px-4 py-2.5 text-xs sm:text-sm rounded-t-lg transition whitespace-nowrap flex items-center gap-2">
+                    <i class="fa-solid fa-square-root-variable text-eafit-gold"></i>
+                    <span>2. Análisis de Fuerzas, Torque y Ecuación de Euler</span>
+                </button>
+                <button id="tab-btn-3" onclick="switchTab(3)" class="tab-inactive hover:text-white px-4 py-2.5 text-xs sm:text-sm rounded-t-lg transition whitespace-nowrap flex items-center gap-2">
+                    <i class="fa-solid fa-graduation-cap text-emerald-400"></i>
+                    <span>3. Retos de Diseño y Casos de Estudio</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- NOTIFICACIÓN FLOTANTE (Reemplazo seguro de alert) -->
+    <div id="toastNotification" class="fixed bottom-5 right-5 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-eafit-navy text-white px-4 py-3 rounded-xl shadow-xl border border-blue-400/30 flex items-center gap-3 text-sm font-medium">
+            <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+            <span id="toastMessage">Acción completada</span>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR PRINCIPAL -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5">
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+
+            <!-- ===================================================================== -->
+            <!-- COLUMNA IZQUIERDA: PANEL DE CONTROL DE PARÁMETROS (SIEMPRE VISIBLE)   -->
+            <!-- ===================================================================== -->
+            <aside class="xl:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-8 h-8 rounded-lg bg-eafit-light text-eafit-navy flex items-center justify-center font-bold">
+                            <i class="fa-solid fa-sliders"></i>
+                        </span>
+                        <div>
+                            <h2 class="text-sm sm:text-base font-bold text-eafit-navy">Parámetros de Diseño y Operación</h2>
+                            <p class="text-xs text-slate-500">Modifica la geometría del rodete y el punto operativo</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECCIÓN A: OPERACIÓN Y FLUIDO -->
+                <div class="space-y-3.5 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-eafit-navy flex items-center gap-1.5">
+                        <i class="fa-solid fa-gauge-high text-eafit-blue"></i> Condiciones de Operación y Fluido
+                    </h3>
+
+                    <!-- Velocidad de giro N (RPM) -->
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-xs font-semibold text-slate-700" title="Velocidad angular del eje">
+                                Velocidad de giro <span class="font-mono text-eafit-blue">N</span> (rpm)
+                            </label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="num_rpm" min="500" max="3600" step="10" value="1750"
+                                    class="w-20 px-2 py-0.5 text-right font-mono text-xs font-bold border border-slate-300 rounded bg-white focus:border-eafit-blue focus:outline-none">
+                                <span class="text-[11px] font-mono text-slate-500" id="disp_omega">183.3 rad/s</span>
+                            </div>
+                        </div>
+                        <input type="range" id="rng_rpm" min="500" max="3600" step="10" value="1750" class="w-full">
+                    </div>
+
+                    <!-- Caudal Volumétrico Q -->
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-xs font-semibold text-slate-700">
+                                Caudal volumétrico <span class="font-mono text-eafit-blue">Q</span> (L/s)
+                            </label>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="num_Q" min="0" max="150" step="0.5" value="32"
+                                    class="w-20 px-2 py-0.5 text-right font-mono text-xs font-bold border border-slate-300 rounded bg-white focus:border-eafit-blue focus:outline-none">
+                                <span class="text-[11px] font-mono text-slate-500" id="disp_Qm3h">115.2 m³/h</span>
+                            </div>
+                        </div>
+                        <input type="range" id="rng_Q" min="0" max="150" step="0.5" value="32" class="w-full">
+                    </div>
+
+                    <!-- Selector de Fluido de Trabajo -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Fluido de trabajo</label>
+                            <select id="sel_fluid" class="w-full text-xs font-medium px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white focus:border-eafit-blue focus:outline-none">
+                                <option value="water" selected>Agua (20 °C) - 998 kg/m³</option>
+                                <option value="oil">Aceite SAE 30 - 890 kg/m³</option>
+                                <option value="gasoline">Gasolina - 730 kg/m³</option>
+                                <option value="brine">Salmuera - 1150 kg/m³</option>
+                                <option value="custom">Personalizado (ρ)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Densidad <span class="font-mono">ρ</span> (kg/m³)</label>
+                            <input type="number" id="num_rho" min="500" max="2000" step="1" value="998"
+                                class="w-full px-2.5 py-1.5 text-right font-mono text-xs font-bold border border-slate-300 rounded-lg bg-white focus:border-eafit-blue focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECCIÓN B: GEOMETRÍA DEL IMPULSOR -->
+                <div class="space-y-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-eafit-navy flex items-center gap-1.5">
+                        <i class="fa-solid fa-compass-drafting text-eafit-blue"></i> Geometría del Impulsor (Rodete)
+                    </h3>
+
+                    <!-- Radios r1 y r2 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-semibold text-slate-700">Radio entrada <span class="font-mono text-eafit-blue">r₁</span></span>
+                                <span class="font-mono font-bold"><input type="number" id="num_r1" min="25" max="120" step="1" value="55" class="w-14 text-right border border-slate-300 rounded px-1 bg-white"> mm</span>
+                            </div>
+                            <input type="range" id="rng_r1" min="25" max="120" step="1" value="55" class="w-full">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-semibold text-slate-700">Radio salida <span class="font-mono text-eafit-blue">r₂</span></span>
+                                <span class="font-mono font-bold"><input type="number" id="num_r2" min="80" max="300" step="1" value="140" class="w-14 text-right border border-slate-300 rounded px-1 bg-white"> mm</span>
+                            </div>
+                            <input type="range" id="rng_r2" min="80" max="300" step="1" value="140" class="w-full">
+                        </div>
+                    </div>
+
+                    <!-- Anchos b1 y b2 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-semibold text-slate-700">Ancho entrada <span class="font-mono text-eafit-blue">b₁</span></span>
+                                <span class="font-mono font-bold"><input type="number" id="num_b1" min="10" max="80" step="1" value="32" class="w-14 text-right border border-slate-300 rounded px-1 bg-white"> mm</span>
+                            </div>
+                            <input type="range" id="rng_b1" min="10" max="80" step="1" value="32" class="w-full">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-semibold text-slate-700">Ancho salida <span class="font-mono text-eafit-blue">b₂</span></span>
+                                <span class="font-mono font-bold"><input type="number" id="num_b2" min="6" max="60" step="1" value="18" class="w-14 text-right border border-slate-300 rounded px-1 bg-white"> mm</span>
+                            </div>
+                            <input type="range" id="rng_b2" min="6" max="60" step="1" value="18" class="w-full">
+                        </div>
+                    </div>
+
+                    <!-- Ángulos de álabe beta1 y beta2 -->
+                    <div class="pt-1 border-t border-slate-200/80 space-y-3">
+                        <div>
+                            <div class="flex justify-between items-center text-xs mb-1">
+                                <span class="font-semibold text-slate-700">Ángulo álabe entrada <span class="font-mono text-eafit-blue">β₁</span> (°)</span>
+                                <div class="flex items-center gap-1.5">
+                                    <button id="btnAutoBeta1" class="px-2 py-0.5 text-[10px] font-semibold bg-eafit-light text-eafit-navy hover:bg-blue-200 rounded border border-blue-300 transition" title="Ajusta β₁ para entrada sin choque (α₁ = 90°)">
+                                        Ajustar sin choque
+                                    </button>
+                                    <input type="number" id="num_beta1" min="10" max="85" step="0.5" value="16" class="w-16 text-right font-mono font-bold border border-slate-300 rounded px-1 bg-white">
+                                </div>
+                            </div>
+                            <input type="range" id="rng_beta1" min="10" max="85" step="0.5" value="16" class="w-full">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between items-center text-xs mb-1">
+                                <span class="font-semibold text-slate-700">Ángulo álabe salida <span class="font-mono text-eafit-blue">β₂</span> (°)</span>
+                                <div class="flex items-center gap-1.5">
+                                    <span id="badge_blade_type" class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-100 text-emerald-800">
+                                        Curvado atrás (&lt;90°)
+                                    </span>
+                                    <input type="number" id="num_beta2" min="12" max="145" step="0.5" value="25" class="w-16 text-right font-mono font-bold border border-slate-300 rounded px-1 bg-white">
+                                </div>
+                            </div>
+                            <input type="range" id="rng_beta2" min="12" max="145" step="0.5" value="25" class="w-full">
+                            <div class="flex justify-between text-[10px] text-slate-400 font-mono mt-0.5">
+                                <span>15° (Atrás)</span>
+                                <span class="cursor-pointer hover:text-eafit-blue font-bold" onclick="setBeta2(90)">90° (Radial)</span>
+                                <span>140° (Adelante)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Número de Álaves Z y Factor de Deslizamiento -->
+                    <div class="pt-2 border-t border-slate-200/80 space-y-2">
+                        <div class="flex justify-between items-center text-xs">
+                            <span class="font-semibold text-slate-700">Número de álabes <span class="font-mono text-eafit-blue">Z</span></span>
+                            <input type="number" id="num_Z" min="4" max="16" step="1" value="7" class="w-16 text-right font-mono font-bold border border-slate-300 rounded px-1 bg-white">
+                        </div>
+                        <input type="range" id="rng_Z" min="4" max="16" step="1" value="7" class="w-full">
+
+                        <div class="flex items-center justify-between pt-1">
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="chk_slip" checked class="w-4 h-4 text-eafit-blue rounded border-slate-300 focus:ring-eafit-blue">
+                                <span class="text-xs font-medium text-slate-700">Factor de deslizamiento Stodola (<span class="font-mono">σ</span>)</span>
+                            </label>
+                            <span id="disp_sigma" class="font-mono text-xs font-bold text-eafit-navy bg-white px-2 py-0.5 rounded border border-slate-200">σ = 0.810</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECCIÓN C: EFICIENCIAS Y PÉRDIDAS -->
+                <div class="space-y-2.5 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-eafit-navy flex items-center gap-1.5">
+                        <i class="fa-solid fa-percent text-eafit-blue"></i> Eficiencias del Modelo Real
+                    </h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-medium text-slate-700">Hidráulica máx <span class="font-mono">ηₕ</span></span>
+                                <span class="font-mono font-bold" id="disp_etah">86%</span>
+                            </div>
+                            <input type="range" id="rng_etah" min="60" max="98" step="1" value="86" class="w-full">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-medium text-slate-700">Mecánica <span class="font-mono">ηₘ</span></span>
+                                <span class="font-mono font-bold" id="disp_etam">94%</span>
+                            </div>
+                            <input type="range" id="rng_etam" min="70" max="99" step="1" value="94" class="w-full">
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- ===================================================================== -->
+            <!-- COLUMNA DERECHA: VISTAS DINÁMICAS SEGÚN PESTAÑA ACTIVA                -->
+            <!-- ===================================================================== -->
+            <div class="xl:col-span-8 space-y-5">
+
+                <!-- BARRA DE INDICADORES CLAVE (KPIs) EN TIEMPO REAL -->
+                <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Altura Euler (<span class="font-mono">Hₑ</span>)</div>
+                        <div class="text-lg sm:text-xl font-extrabold font-mono text-eafit-navy mt-0.5" id="kpi_He">0.00 m</div>
+                        <div class="text-[10px] text-slate-400 font-mono" id="kpi_He_ideal">Ideal: 0.00 m</div>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Altura Real (<span class="font-mono">H</span>)</div>
+                        <div class="text-lg sm:text-xl font-extrabold font-mono text-eafit-blue mt-0.5" id="kpi_H">0.00 m</div>
+                        <div class="text-[10px] text-slate-500 font-mono" id="kpi_dP">ΔP: 0.0 kPa</div>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Torque Eje (<span class="font-mono">T</span>)</div>
+                        <div class="text-lg sm:text-xl font-extrabold font-mono text-amber-600 mt-0.5" id="kpi_T">0.00 N·m</div>
+                        <div class="text-[10px] text-slate-400 font-mono" id="kpi_Ft">F_tan2: 0.0 N</div>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Pot. Hidráulica (<span class="font-mono">Pₕ</span>)</div>
+                        <div class="text-lg sm:text-xl font-extrabold font-mono text-emerald-600 mt-0.5" id="kpi_Ph">0.00 kW</div>
+                        <div class="text-[10px] text-slate-400 font-mono" id="kpi_eta_total">η_global: 0.0%</div>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Pot. al Eje (<span class="font-mono">Pₑⱼₑ</span>)</div>
+                        <div class="text-lg sm:text-xl font-extrabold font-mono text-rose-600 mt-0.5" id="kpi_Pshaft">0.00 kW</div>
+                        <div class="text-[10px] text-slate-400 font-mono" id="kpi_hp">0.00 HP</div>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Vel. Específica (<span class="font-mono">Nₛ</span>)</div>
+                        <div class="text-lg sm:text-xl font-extrabold font-mono text-purple-700 mt-0.5" id="kpi_Ns">0.0</div>
+                        <div class="text-[10px] text-slate-500 truncate" id="kpi_impeller_type">Flujo Radial</div>
+                    </div>
+                </section>
+
+                <!-- BANNER DE DIAGNÓSTICO HIDRODINÁMICO EN VIVO -->
+                <div id="diagnosticBanner" class="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-2.5 rounded-xl flex items-start sm:items-center gap-3 text-xs sm:text-sm transition-colors">
+                    <i id="diagnosticIcon" class="fa-solid fa-circle-check text-emerald-600 text-base mt-0.5 sm:mt-0"></i>
+                    <div id="diagnosticText" class="font-medium">
+                        Operación estable cerca del punto de diseño. Flujo de entrada prácticamente radial (sin choque apreciable).
+                    </div>
+                </div>
+
+                <!-- =============================================================== -->
+                <!-- CONTENIDO PESTAÑA 1: LABORATORIO INTERACTIVO                    -->
+                <!-- =============================================================== -->
+                <div id="panel-tab-1" class="space-y-5">
+                    <!-- Fila superior: Simulación Impulsor + Triángulos de Velocidad -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        
+                        <!-- Canvas 1: Impulsor y Carcasa Espiral Animada -->
+                        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <div>
+                                    <h3 class="text-sm font-bold text-eafit-navy flex items-center gap-2">
+                                        <i class="fa-solid fa-hurricane text-eafit-blue"></i>
+                                        Dinámica en el Impulsor y Voluta
+                                    </h3>
+                                    <p class="text-xs text-slate-500">Partículas coloreadas por incremento de presión estática (Azul → Rojo)</p>
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <button id="btnTogglePlay" class="px-2.5 py-1 text-xs font-semibold bg-eafit-navy text-white rounded-lg hover:bg-blue-900 transition flex items-center gap-1">
+                                        <i class="fa-solid fa-pause" id="iconPlayPause"></i>
+                                        <span id="txtPlayPause">Pausar</span>
+                                    </button>
+                                    <button id="btnSlowMo" class="px-2.5 py-1 text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg border border-slate-300 transition" title="Cámara lenta para observar trayectorias relativas">
+                                        Cámara Lenta: OFF
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Controles de capas visuales del Canvas -->
+                            <div class="flex flex-wrap gap-3 text-xs mb-2 pb-2 border-b border-slate-100">
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" id="chk_showVectorsImpeller" checked class="rounded text-eafit-blue">
+                                    <span class="font-medium text-slate-700">Vectores V, U, W</span>
+                                </label>
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" id="chk_showForces" checked class="rounded text-eafit-blue">
+                                    <span class="font-medium text-slate-700">Torque (τ) y Fuerzas Álabe</span>
+                                </label>
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" id="chk_showParticles" checked class="rounded text-eafit-blue">
+                                    <span class="font-medium text-slate-700">Trazadores de Fluido</span>
+                                </label>
+                            </div>
+
+                            <div class="canvas-container flex-1 min-h-[340px] sm:min-h-[380px] bg-slate-900 rounded-xl border border-slate-800 relative">
+                                <canvas id="impellerCanvas"></canvas>
+                                <!-- Leyenda superpuesta -->
+                                <div class="absolute bottom-2.5 left-2.5 bg-slate-900/85 backdrop-blur-sm text-white px-2.5 py-1.5 rounded-lg border border-slate-700 text-[10px] space-y-1 pointer-events-none">
+                                    <div class="flex items-center gap-2"><span class="w-3 h-0.5 bg-sky-400 inline-block"></span> <span><b>U</b>: Vel. Tangencial Álabe (ω·r)</span></div>
+                                    <div class="flex items-center gap-2"><span class="w-3 h-0.5 bg-amber-400 inline-block"></span> <span><b>W</b>: Vel. Relativa al Álabe</span></div>
+                                    <div class="flex items-center gap-2"><span class="w-3 h-0.5 bg-emerald-400 inline-block"></span> <span><b>V</b>: Vel. Absoluta del Fluido</span></div>
+                                    <div class="flex items-center gap-2"><span class="w-3 h-0.5 bg-rose-500 inline-block"></span> <span><b>F / τ</b>: Fuerza y Torque Aplicado</span></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Canvas 2: Triángulos de Velocidades Detallados (Entrada 1 y Salida 2) -->
+                        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col">
+                            <div class="mb-2">
+                                <h3 class="text-sm font-bold text-eafit-navy flex items-center gap-2">
+                                    <i class="fa-solid fa-vector-square text-eafit-blue"></i>
+                                    Triángulos de Velocidades (<span class="font-mono">V⃗ = U⃗ + W⃗</span>)
+                                </h3>
+                                <p class="text-xs text-slate-500">Descomposición vectorial exacta en entrada (1) y salida (2)</p>
+                            </div>
+
+                            <div class="canvas-container flex-1 min-h-[260px] bg-slate-50 rounded-xl border border-slate-200">
+                                <canvas id="trianglesCanvas"></canvas>
+                            </div>
+
+                            <!-- Tabla resumen de magnitudes vectoriales -->
+                            <div class="mt-3 overflow-x-auto">
+                                <table class="w-full text-[11px] font-mono border-collapse">
+                                    <thead>
+                                        <tr class="bg-eafit-navy text-white">
+                                            <th class="py-1.5 px-2 text-left rounded-tl-lg">Magnitud</th>
+                                            <th class="py-1.5 px-2 text-right">Entrada (1)</th>
+                                            <th class="py-1.5 px-2 text-right rounded-tr-lg">Salida (2)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-200 bg-slate-50">
+                                        <tr>
+                                            <td class="py-1 px-2 font-sans font-semibold text-sky-700">Vel. Álabe U (m/s)</td>
+                                            <td class="py-1 px-2 text-right font-bold" id="tbl_U1">0.00</td>
+                                            <td class="py-1 px-2 text-right font-bold" id="tbl_U2">0.00</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 px-2 font-sans font-semibold text-slate-700">Vel. Radial Vᵣ (m/s)</td>
+                                            <td class="py-1 px-2 text-right" id="tbl_Vr1">0.00</td>
+                                            <td class="py-1 px-2 text-right" id="tbl_Vr2">0.00</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 px-2 font-sans font-semibold text-purple-700">Vel. Tangencial Vθ (m/s)</td>
+                                            <td class="py-1 px-2 text-right font-bold" id="tbl_Vt1">0.00</td>
+                                            <td class="py-1 px-2 text-right font-bold" id="tbl_Vt2">0.00</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 px-2 font-sans font-semibold text-emerald-700">Vel. Absoluta V (m/s)</td>
+                                            <td class="py-1 px-2 text-right font-bold" id="tbl_V1">0.00</td>
+                                            <td class="py-1 px-2 text-right font-bold" id="tbl_V2">0.00</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 px-2 font-sans font-semibold text-amber-700">Vel. Relativa W (m/s)</td>
+                                            <td class="py-1 px-2 text-right" id="tbl_W1">0.00</td>
+                                            <td class="py-1 px-2 text-right" id="tbl_W2">0.00</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="py-1 px-2 font-sans font-semibold text-slate-700">Ángulo Absoluto α (°)</td>
+                                            <td class="py-1 px-2 text-right" id="tbl_alpha1">90.0°</td>
+                                            <td class="py-1 px-2 text-right" id="tbl_alpha2">0.0°</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Fila inferior: Curvas Características H-Q, P-Q y Eficiencia -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                        <!-- Gráfica H - Q -->
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+                            <div class="flex items-center justify-between mb-2">
+                                <div>
+                                    <h3 class="text-sm font-bold text-eafit-navy">Curva Característica Altura vs. Caudal (<span class="font-mono">H - Q</span>)</h3>
+                                    <p class="text-xs text-slate-500">Comparación: Euler Ideal, Euler con Deslizamiento (σ) y Curva Real</p>
+                                </div>
+                            </div>
+                            <div class="canvas-container h-[260px] bg-slate-50 rounded-xl border border-slate-200">
+                                <canvas id="hqChartCanvas"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Gráfica P - Q y Eficiencia -->
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+                            <div class="flex items-center justify-between mb-2">
+                                <div>
+                                    <h3 class="text-sm font-bold text-eafit-navy">Curvas de Potencia (<span class="font-mono">P - Q</span>) y Eficiencia (<span class="font-mono">η - Q</span>)</h3>
+                                    <p class="text-xs text-slate-500">Potencia al freno (<span class="font-mono">Pₑⱼₑ</span>), potencia hidráulica (<span class="font-mono">Pₕ</span>) y rendimiento global</p>
+                                </div>
+                            </div>
+                            <div class="canvas-container h-[260px] bg-slate-50 rounded-xl border border-slate-200">
+                                <canvas id="pqChartCanvas"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- =============================================================== -->
+                <!-- CONTENIDO PESTAÑA 2: ANÁLISIS DE FUERZAS, TORQUE Y EULER        -->
+                <!-- =============================================================== -->
+                <div id="panel-tab-2" class="hidden space-y-5">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-6">
+                        <div class="border-b border-slate-200 pb-4">
+                            <span class="px-2.5 py-1 text-xs font-bold bg-eafit-light text-eafit-navy rounded-md uppercase">Fundamento Teórico y Sustitución en Vivo</span>
+                            <h2 class="text-lg sm:text-xl font-extrabold text-eafit-navy mt-2">
+                                Conservación del Momento Angular y Ecuación de Euler para Turbomáquinas
+                            </h2>
+                            <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                                Aplicando el Teorema de Transporte de Reynolds para momento angular a un volumen de control que envuelve el impulsor girando en régimen permanente:
+                            </p>
+                        </div>
+
+                        <!-- Paso 1: Torque y Fuerzas -->
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                                <h3 class="text-sm font-bold text-eafit-navy flex items-center gap-2">
+                                    <span class="w-6 h-6 rounded-full bg-eafit-navy text-white text-xs flex items-center justify-center">1</span>
+                                    Torque Hidrodinámico y Fuerza Tangencial
+                                </h3>
+                                <div class="bg-white p-3 rounded-lg border border-slate-200 text-sm">
+                                    $$T_{\text{eje, fluido}} = \dot{m} \left( r_2 V_{\theta 2} - r_1 V_{\theta 1} \right) = \rho Q \left( r_2 V_{\theta 2} - r_1 V_{\theta 1} \right)$$
+                                </div>
+                                <p class="text-xs text-slate-600 leading-relaxed">
+                                    El impulsor ejerce una fuerza tangencial neta sobre el fluido al incrementar su momento cinético desde el radio de entrada $r_1$ hasta el radio de salida $r_2$. Por tercera ley de Newton, el fluido ejerce un par resistente igual y opuesto sobre los álabes.
+                                </p>
+                                <!-- Sustitución numérica en vivo -->
+                                <div class="bg-eafit-light/70 p-3 rounded-lg border border-blue-200 font-mono text-xs text-eafit-navy space-y-1" id="live_calc_torque">
+                                    <!-- Llenado dinámicamente por JS -->
+                                </div>
+                            </div>
+
+                            <!-- Paso 2: Ecuación de Euler -->
+                            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                                <h3 class="text-sm font-bold text-eafit-navy flex items-center gap-2">
+                                    <span class="w-6 h-6 rounded-full bg-eafit-navy text-white text-xs flex items-center justify-center">2</span>
+                                    Altura Teórica de Euler ($H_{\text{Euler}}$)
+                                </h3>
+                                <div class="bg-white p-3 rounded-lg border border-slate-200 text-sm">
+                                    $$H_{\text{Euler}} = \frac{\dot{W}_{\text{Euler}}}{\rho g Q} = \frac{\omega T}{\rho g Q} = \frac{U_2 V_{\theta 2} - U_1 V_{\theta 1}}{g}$$
+                                </div>
+                                <p class="text-xs text-slate-600 leading-relaxed">
+                                    Cuando el flujo entra radialmente sin pre-rotación ($\alpha_1 = 90^\circ \Rightarrow V_{\theta 1} = 0$), la ecuación se simplifica a $H_{\text{Euler}} = \frac{U_2 V_{\theta 2}}{g}$. Con número finito de álabes $Z$, se aplica el factor de deslizamiento de Stodola $\sigma$.
+                                </p>
+                                <!-- Sustitución numérica en vivo -->
+                                <div class="bg-eafit-light/70 p-3 rounded-lg border border-blue-200 font-mono text-xs text-eafit-navy space-y-1" id="live_calc_euler">
+                                    <!-- Llenado dinámicamente por JS -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Paso 3: Influencia del ángulo de salida beta2 -->
+                        <div class="bg-slate-50 p-4 sm:p-5 rounded-xl border border-slate-200 space-y-4">
+                            <h3 class="text-sm font-bold text-eafit-navy flex items-center gap-2">
+                                <span class="w-6 h-6 rounded-full bg-eafit-navy text-white text-xs flex items-center justify-center">3</span>
+                                Relación Geométrica en la Salida y Efecto del Ángulo del Álabe ($\beta_2$)
+                            </h3>
+                            <div class="bg-white p-3 rounded-lg border border-slate-200 text-sm">
+                                $$V_{\theta 2,\text{ideal}} = U_2 - V_{r2} \cot(\beta_2) = \omega r_2 - \frac{Q}{2\pi r_2 b_2} \cot(\beta_2)$$
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                                <div class="bg-white p-3.5 rounded-xl border-l-4 border-emerald-500 shadow-sm">
+                                    <div class="font-bold text-emerald-800 text-sm mb-1">1. Curvados hacia atrás ($\beta_2 < 90^\circ$)</div>
+                                    <p class="text-slate-600 mb-2">$\cot(\beta_2) > 0 \Rightarrow$ La altura $H_{\text{Euler}}$ <b>disminuye</b> linealmente con el caudal $Q$.</p>
+                                    <ul class="list-disc list-inside text-slate-600 space-y-1">
+                                        <li><b>Estabilidad hidráulica:</b> Curva $H-Q$ con pendiente negativa estable.</li>
+                                        <li><b>No sobrecarga:</b> La potencia al eje tiende a un máximo limitado, protegiendo el motor.</li>
+                                        <li><b>Uso industrial:</b> Estándar en bombas centrífugas ($20^\circ - 35^\circ$).</li>
+                                    </ul>
+                                </div>
+
+                                <div class="bg-white p-3.5 rounded-xl border-l-4 border-amber-500 shadow-sm">
+                                    <div class="font-bold text-amber-800 text-sm mb-1">2. Álabe Radial ($\beta_2 = 90^\circ$)</div>
+                                    <p class="text-slate-600 mb-2">$\cot(90^\circ) = 0 \Rightarrow V_{\theta 2,\text{ideal}} = U_2$ independiente del caudal $Q$.</p>
+                                    <ul class="list-disc list-inside text-slate-600 space-y-1">
+                                        <li><b>Altura ideal constante:</b> $H_{\text{Euler}} = U_2^2 / g$ horizontal.</li>
+                                        <li><b>Potencia lineal:</b> $P_{\text{Euler}} \propto Q$ crece linealmente con el flujo.</li>
+                                        <li><b>Uso:</b> Sopladores centrífugos y bombas de baja velocidad específica.</li>
+                                    </ul>
+                                </div>
+
+                                <div class="bg-white p-3.5 rounded-xl border-l-4 border-rose-500 shadow-sm">
+                                    <div class="font-bold text-rose-800 text-sm mb-1">3. Curvados hacia adelante ($\beta_2 > 90^\circ$)</div>
+                                    <p class="text-slate-600 mb-2">$\cot(\beta_2) < 0 \Rightarrow$ La altura $H_{\text{Euler}}$ <b>aumenta</b> con el caudal $Q$.</p>
+                                    <ul class="list-disc list-inside text-slate-600 space-y-1">
+                                        <li><b>Inestabilidad (Surge):</b> Puede generar bombeo oscilatorio en el sistema.</li>
+                                        <li><b>Sobrecarga del motor:</b> La potencia $P \propto Q^2$ crece drásticamente al abrir válvulas.</li>
+                                        <li><b>Uso:</b> Ventiladores tipo jaula de ardilla (HVAC).</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Paso 4: Balance de Fuerzas sobre el Impulsor -->
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                            <h3 class="text-sm font-bold text-eafit-navy flex items-center gap-2">
+                                <span class="w-6 h-6 rounded-full bg-eafit-navy text-white text-xs flex items-center justify-center">4</span>
+                                Fuerzas Hidrodinámicas sobre el Impulsor
+                            </h3>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-700">
+                                <div class="bg-white p-3 rounded-lg border border-slate-200">
+                                    <span class="font-bold text-eafit-blue block mb-1">Fuerza Tangencial (Par Motor)</span>
+                                    Resultante de la diferencia de presión entre la cara de presión (intrados) y la cara de succión (extrados) de cada álabe. Genera el torque resistente $T$.
+                                </div>
+                                <div class="bg-white p-3 rounded-lg border border-slate-200">
+                                    <span class="font-bold text-eafit-blue block mb-1">Empuje Radial</span>
+                                    Causado por distribución asimétrica de presión alrededor de la voluta cuando la bomba opera lejos de su punto de diseño ($Q \neq Q_{\text{BEP}}$).
+                                </div>
+                                <div class="bg-white p-3 rounded-lg border border-slate-200">
+                                    <span class="font-bold text-eafit-blue block mb-1">Empuje Axial</span>
+                                    Producido por la diferencia de presión entre la cara posterior del impulsor (alta presión $P_2$) y el ojo de succión (baja presión $P_1$). Se compensa con agujeros de equilibrado.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- =============================================================== -->
+                <!-- CONTENIDO PESTAÑA 3: RETOS DE DISEÑO Y CASOS DE ESTUDIO         -->
+                <!-- =============================================================== -->
+                <div id="panel-tab-3" class="hidden space-y-5">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                            <div>
+                                <span class="px-2.5 py-1 text-xs font-bold bg-emerald-100 text-emerald-800 rounded-md uppercase">Aprendizaje Activo • CI3001</span>
+                                <h2 class="text-lg sm:text-xl font-extrabold text-eafit-navy mt-1.5">
+                                    Retos de Ingeniería y Diseño de Bombas Centrífugas
+                                </h2>
+                                <p class="text-xs sm:text-sm text-slate-600">
+                                    Ajusta los controles del panel izquierdo para cumplir las especificaciones técnicas de cada caso de estudio y verifica tu diseño en tiempo real.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Tarjetas de los 3 Retos -->
+                        <div class="grid grid-cols-1 gap-4">
+                            
+                            <!-- RETO 1 -->
+                            <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3" id="card-challenge-1">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2.5 py-1 rounded-lg bg-eafit-navy text-white font-bold text-xs">RETO 1</span>
+                                        <h3 class="font-bold text-eafit-navy text-sm sm:text-base">Entrada Sin Choque ($\alpha_1 = 90^\circ$) y Punto de Bombeo</h3>
+                                    </div>
+                                    <span id="status-challenge-1" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-700">Pendiente</span>
+                                </div>
+                                <p class="text-xs sm:text-sm text-slate-700">
+                                    Se requiere bombear <b>Agua ($998\text{ kg/m}^3$)</b> a un caudal de <b>$Q = 40\text{ L/s}$</b> con una altura real manométrica entre <b>$H \in [22.0, 26.0]\text{ m}$</b>. Además, para evitar pérdidas por choque a la entrada del impulsor, la incidencia en el borde de ataque debe ser casi nula (<b>$|i| = |\beta_1 - \beta_1^{\prime}| \le 1.5^\circ$</b>, con entrada axial $V_{\theta 1}=0$).
+                                </p>
+                                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                    <div class="text-xs font-mono text-slate-600" id="metrics-challenge-1">
+                                        Actual: Q = 32.0 L/s | H = -- m | α₁ = --°
+                                    </div>
+                                    <button onclick="verifyChallenge(1)" class="px-4 py-1.5 bg-eafit-blue hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow transition">
+                                        Verificar Diseño Reto 1
+                                    </button>
+                                </div>
+                                <div id="feedback-challenge-1" class="hidden text-xs p-2.5 rounded-lg"></div>
+                            </div>
+
+                            <!-- RETO 2 -->
+                            <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3" id="card-challenge-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2.5 py-1 rounded-lg bg-eafit-navy text-white font-bold text-xs">RETO 2</span>
+                                        <h3 class="font-bold text-eafit-navy text-sm sm:text-base">Selección de Ángulo $\beta_2$ y Protección de Motor Eléctrico</h3>
+                                    </div>
+                                    <span id="status-challenge-2" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-700">Pendiente</span>
+                                </div>
+                                <p class="text-xs sm:text-sm text-slate-700">
+                                    Un motor eléctrico de <b>15 HP ($11.18\text{ kW}$)</b> acciona la bomba a <b>$N = 1800\text{ rpm}$</b> manejando <b>Aceite SAE 30 ($890\text{ kg/m}^3$)</b> a un caudal de <b>$Q = 45\text{ L/s}$</b>. Diseña el impulsor con álabes curvados hacia atrás (<b>$\beta_2 \le 35^\circ$</b>) de modo que entregue al menos <b>$H \ge 18.0\text{ m}$</b> sin exceder la potencia nominal del motor (<b>$P_{\text{eje}} \le 11.18\text{ kW}$</b>).
+                                </p>
+                                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                    <div class="text-xs font-mono text-slate-600" id="metrics-challenge-2">
+                                        Actual: β₂ = --° | H = -- m | P_eje = -- kW
+                                    </div>
+                                    <button onclick="verifyChallenge(2)" class="px-4 py-1.5 bg-eafit-blue hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow transition">
+                                        Verificar Diseño Reto 2
+                                    </button>
+                                </div>
+                                <div id="feedback-challenge-2" class="hidden text-xs p-2.5 rounded-lg"></div>
+                            </div>
+
+                            <!-- RETO 3 -->
+                            <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3" id="card-challenge-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2.5 py-1 rounded-lg bg-eafit-navy text-white font-bold text-xs">RETO 3</span>
+                                        <h3 class="font-bold text-eafit-navy text-sm sm:text-base">Escalamiento por Leyes de Semejanza ($N_2 / N_1$)</h3>
+                                    </div>
+                                    <span id="status-challenge-3" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-700">Pendiente</span>
+                                </div>
+                                <p class="text-xs sm:text-sm text-slate-700">
+                                    Con la geometría nominal ($r_1 = 55\text{ mm}$, $r_2 = 140\text{ mm}$, $b_1 = 32\text{ mm}$, $b_2 = 18\text{ mm}$, $\beta_1 = 16^\circ$, $\beta_2 = 25^\circ$, $Z = 7$, Agua) a $1750\text{ rpm}$ y $32\text{ L/s}$ se obtiene una altura base. Si se acopla un variador de frecuencia (VFD) para alcanzar un caudal de <b>$Q = 48\text{ L/s}$</b> manteniendo semejanza cinemática (incidencia $|i| \le 1.5^\circ$), ¿a qué velocidad <b>$N$ (rpm)</b> debe girar y qué altura <b>$H \approx 2.25\,H_1$</b> alcanza?
+                                </p>
+                                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                    <div class="text-xs font-mono text-slate-600" id="metrics-challenge-3">
+                                        Actual: N = -- rpm | Q = -- L/s | H = -- m
+                                    </div>
+                                    <button onclick="verifyChallenge(3)" class="px-4 py-1.5 bg-eafit-blue hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow transition">
+                                        Verificar Diseño Reto 3
+                                    </button>
+                                </div>
+                                <div id="feedback-challenge-3" class="hidden text-xs p-2.5 rounded-lg"></div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- PIE DE PÁGINA ACADÉMICO -->
+    <footer class="bg-white border-t border-slate-200 mt-8 py-4 text-xs text-slate-500">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <div>
+                <strong class="text-eafit-navy">Universidad EAFIT</strong> • Departamento de Ingeniería Mecánica • Asignatura <strong>CI3001 - Termofluidos 2</strong>
+            </div>
+            <div>
+                Herramienta pedagógica interactiva para análisis de turbomáquinas hidráulicas (Ecuación de Euler y Triángulos de Velocidad).
+            </div>
+        </div>
+    </footer>
+
+    <!-- ========================================================================= -->
+    <!-- LÓGICA DE SIMULACIÓN FÍSICA, RENDERIZADO CANVAS 2D Y CONTROL INTERACTIVO  -->
+    <!-- ========================================================================= -->
+    <script>
+        // REV v2: entrada axial (Vθ1=0) + incidencia; slip Stodola estándar; fricción calibrada en BEP (φ2=0.08); k_disco=0.003; álabes en espiral exacta; retos revalidados.
+        // Constante gravitacional estándar
+        const G = 9.80665;
+
+        // Estado global de la simulación
+        const state = {
+            rpm: 1750,
+            Q_Ls: 32.0,     // Litros por segundo
+            rho: 998,       // kg/m3
+            r1_mm: 55,      // mm
+            r2_mm: 140,     // mm
+            b1_mm: 32,      // mm
+            b2_mm: 18,      // mm
+            beta1_deg: 16,  // grados
+            beta2_deg: 25,  // grados
+            Z: 7,           // número de álabes
+            useSlip: true,  // Factor de deslizamiento de Stodola
+            eta_h_max: 0.86,
+            eta_m: 0.94,
+            isPlaying: true,
+            slowMo: false,
+            showVectorsImpeller: true,
+            showForces: true,
+            showParticles: true,
+            impellerAngle: 0,
+            activeTab: 1
+        };
+
+        // Partículas trazadoras para la animación del impulsor
+        const particles = [];
+        const NUM_PARTICLES = 95;
+
+        // Referencias a elementos DOM
+        const els = {};
+
+        // Inicialización al cargar el documento
+        document.addEventListener('DOMContentLoaded', () => {
+            cacheElements();
+            bindInputs();
+            initParticles();
+            
+            // Renderizar ecuaciones KaTeX cuando esté listo
+            if (window.renderMathInElement) {
+                renderMathInElement(document.body, {
+                    delimiters: [
+                        {left: '$$', right: '$$', display: true},
+                        {left: '$', right: '$', display: false}
+                    ],
+                    throwOnError: false
+                });
+            }
+
+            updateSimulation();
+            requestAnimationFrame(animationLoop);
+        });
+
+        function cacheElements() {
+            const ids = [
+                'rng_rpm', 'num_rpm', 'disp_omega',
+                'rng_Q', 'num_Q', 'disp_Qm3h',
+                'sel_fluid', 'num_rho',
+                'rng_r1', 'num_r1', 'rng_r2', 'num_r2',
+                'rng_b1', 'num_b1', 'rng_b2', 'num_b2',
+                'rng_beta1', 'num_beta1', 'btnAutoBeta1',
+                'rng_beta2', 'num_beta2', 'badge_blade_type',
+                'rng_Z', 'num_Z', 'chk_slip', 'disp_sigma',
+                'rng_etah', 'disp_etah', 'rng_etam', 'disp_etam',
+                'kpi_He', 'kpi_He_ideal', 'kpi_H', 'kpi_dP',
+                'kpi_T', 'kpi_Ft', 'kpi_Ph', 'kpi_eta_total',
+                'kpi_Pshaft', 'kpi_hp', 'kpi_Ns', 'kpi_impeller_type',
+                'diagnosticBanner', 'diagnosticIcon', 'diagnosticText',
+                'tbl_U1', 'tbl_U2', 'tbl_Vr1', 'tbl_Vr2',
+                'tbl_Vt1', 'tbl_Vt2', 'tbl_V1', 'tbl_V2',
+                'tbl_W1', 'tbl_W2', 'tbl_alpha1', 'tbl_alpha2',
+                'live_calc_torque', 'live_calc_euler',
+                'impellerCanvas', 'trianglesCanvas', 'hqChartCanvas', 'pqChartCanvas',
+                'btnTogglePlay', 'iconPlayPause', 'txtPlayPause', 'btnSlowMo',
+                'chk_showVectorsImpeller', 'chk_showForces', 'chk_showParticles',
+                'btnResetDefaults', 'btnExportCSV'
+            ];
+            ids.forEach(id => els[id] = document.getElementById(id));
+        }
+
+        function syncControl(rngId, numId, stateKey, callback) {
+            const rng = els[rngId];
+            const num = els[numId];
+            rng.addEventListener('input', () => {
+                let val = parseFloat(rng.value);
+                // Validar que r2 > r1 + 15mm
+                if (stateKey === 'r1_mm' && val >= state.r2_mm - 15) {
+                    val = state.r2_mm - 15;
+                    rng.value = val;
+                }
+                if (stateKey === 'r2_mm' && val <= state.r1_mm + 15) {
+                    val = state.r1_mm + 15;
+                    rng.value = val;
+                }
+                num.value = val;
+                state[stateKey] = val;
+                if (callback) callback(val);
+                updateSimulation();
+            });
+
+            num.addEventListener('change', () => {
+                let val = parseFloat(num.value);
+                const min = parseFloat(rng.min);
+                const max = parseFloat(rng.max);
+                if (isNaN(val)) val = state[stateKey];
+                val = Math.max(min, Math.min(max, val));
+                if (stateKey === 'r1_mm' && val >= state.r2_mm - 15) val = state.r2_mm - 15;
+                if (stateKey === 'r2_mm' && val <= state.r1_mm + 15) val = state.r1_mm + 15;
+                num.value = val;
+                rng.value = val;
+                state[stateKey] = val;
+                if (callback) callback(val);
+                updateSimulation();
+            });
+        }
+
+        function bindInputs() {
+            syncControl('rng_rpm', 'num_rpm', 'rpm');
+            syncControl('rng_Q', 'num_Q', 'Q_Ls');
+            syncControl('rng_r1', 'num_r1', 'r1_mm');
+            syncControl('rng_r2', 'num_r2', 'r2_mm');
+            syncControl('rng_b1', 'num_b1', 'b1_mm');
+            syncControl('rng_b2', 'num_b2', 'b2_mm');
+            syncControl('rng_beta1', 'num_beta1', 'beta1_deg');
+            syncControl('rng_beta2', 'num_beta2', 'beta2_deg');
+            syncControl('rng_Z', 'num_Z', 'Z');
+
+            // Fluido
+            els.sel_fluid.addEventListener('change', () => {
+                const map = { water: 998, oil: 890, gasoline: 730, brine: 1150 };
+                if (map[els.sel_fluid.value]) {
+                    state.rho = map[els.sel_fluid.value];
+                    els.num_rho.value = state.rho;
+                }
+                updateSimulation();
+            });
+
+            els.num_rho.addEventListener('change', () => {
+                let v = Math.max(500, Math.min(2000, parseFloat(els.num_rho.value) || 998));
+                els.num_rho.value = v;
+                state.rho = v;
+                els.sel_fluid.value = 'custom';
+                updateSimulation();
+            });
+
+            // Factor de deslizamiento
+            els.chk_slip.addEventListener('change', () => {
+                state.useSlip = els.chk_slip.checked;
+                updateSimulation();
+            });
+
+            // Eficiencias
+            els.rng_etah.addEventListener('input', () => {
+                state.eta_h_max = parseFloat(els.rng_etah.value) / 100;
+                els.disp_etah.textContent = `${els.rng_etah.value}%`;
+                updateSimulation();
+            });
+            els.rng_etam.addEventListener('input', () => {
+                state.eta_m = parseFloat(els.rng_etam.value) / 100;
+                els.disp_etam.textContent = `${els.rng_etam.value}%`;
+                updateSimulation();
+            });
+
+            // Botón ajuste automático beta1 sin choque (alpha1 = 90°)
+            els.btnAutoBeta1.addEventListener('click', () => {
+                const res = calculatePumpPhysics(state.Q_Ls);
+                if (res.U1 > 0 && res.Vr1 > 0.05) {
+                    const idealBeta1 = Math.atan(res.Vr1 / res.U1) * 180 / Math.PI;
+                    const clamped = Math.max(10, Math.min(85, parseFloat(idealBeta1.toFixed(1))));
+                    state.beta1_deg = clamped;
+                    els.rng_beta1.value = clamped;
+                    els.num_beta1.value = clamped;
+                    updateSimulation();
+                    showToast(`Ángulo β₁ ajustado a ${clamped}° para entrada sin choque (incidencia nula).`);
+                } else {
+                    showToast('Aumenta el caudal Q > 0 para calcular el ángulo β₁ sin choque.', 'info');
+                }
+            });
+
+            // Controles de animación
+            els.btnTogglePlay.addEventListener('click', () => {
+                state.isPlaying = !state.isPlaying;
+                els.iconPlayPause.className = state.isPlaying ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+                els.txtPlayPause.textContent = state.isPlaying ? 'Pausar' : 'Reanudar';
+            });
+
+            els.btnSlowMo.addEventListener('click', () => {
+                state.slowMo = !state.slowMo;
+                els.btnSlowMo.textContent = `Cámara Lenta: ${state.slowMo ? 'ON' : 'OFF'}`;
+                els.btnSlowMo.classList.toggle('bg-amber-100', state.slowMo);
+                els.btnSlowMo.classList.toggle('text-amber-900', state.slowMo);
+                els.btnSlowMo.classList.toggle('border-amber-400', state.slowMo);
+            });
+
+            els.chk_showVectorsImpeller.addEventListener('change', () => {
+                state.showVectorsImpeller = els.chk_showVectorsImpeller.checked;
+                drawImpellerCanvas();
+            });
+            els.chk_showForces.addEventListener('change', () => {
+                state.showForces = els.chk_showForces.checked;
+                drawImpellerCanvas();
+            });
+            els.chk_showParticles.addEventListener('change', () => {
+                state.showParticles = els.chk_showParticles.checked;
+                drawImpellerCanvas();
+            });
+
+            // Reset valores nominales
+            els.btnResetDefaults.addEventListener('click', () => {
+                Object.assign(state, {
+                    rpm: 1750, Q_Ls: 32.0, rho: 998,
+                    r1_mm: 55, r2_mm: 140, b1_mm: 32, b2_mm: 18,
+                    beta1_deg: 16, beta2_deg: 25, Z: 7,
+                    useSlip: true, eta_h_max: 0.86, eta_m: 0.94
+                });
+                els.rng_rpm.value = els.num_rpm.value = 1750;
+                els.rng_Q.value = els.num_Q.value = 32;
+                els.sel_fluid.value = 'water';
+                els.num_rho.value = 998;
+                els.rng_r1.value = els.num_r1.value = 55;
+                els.rng_r2.value = els.num_r2.value = 140;
+                els.rng_b1.value = els.num_b1.value = 32;
+                els.rng_b2.value = els.num_b2.value = 18;
+                els.rng_beta1.value = els.num_beta1.value = 16;
+                els.rng_beta2.value = els.num_beta2.value = 25;
+                els.rng_Z.value = els.num_Z.value = 7;
+                els.chk_slip.checked = true;
+                els.rng_etah.value = 86; els.disp_etah.textContent = '86%';
+                els.rng_etam.value = 94; els.disp_etam.textContent = '94%';
+                updateSimulation();
+                showToast('Parámetros nominales restaurados.');
+            });
+
+            // Exportar CSV
+            els.btnExportCSV.addEventListener('click', exportCurveToCSV);
+
+            // Redimensionar Canvas al cambiar ventana
+            window.addEventListener('resize', () => {
+                drawAllCanvases();
+            });
+        }
+
+        function setBeta2(val) {
+            state.beta2_deg = val;
+            els.rng_beta2.value = val;
+            els.num_beta2.value = val;
+            updateSimulation();
+        }
+
+        function switchTab(tabNum) {
+            state.activeTab = tabNum;
+            for (let i = 1; i <= 3; i++) {
+                const btn = document.getElementById(`tab-btn-${i}`);
+                const panel = document.getElementById(`panel-tab-${i}`);
+                if (i === tabNum) {
+                    btn.classList.add('tab-active');
+                    btn.classList.remove('tab-inactive');
+                    panel.classList.remove('hidden');
+                } else {
+                    btn.classList.remove('tab-active');
+                    btn.classList.add('tab-inactive');
+                    panel.classList.add('hidden');
+                }
+            }
+            if (tabNum === 1) {
+                setTimeout(drawAllCanvases, 30);
+            }
+            updateChallengeMetrics();
+        }
+
+        // =========================================================================
+        // NÚCLEO FÍSICO Y TERMOFLUIDODINÁMICO DE LA BOMBA CENTRÍFUGA
+        // =========================================================================
+        function calculatePumpPhysics(Q_Ls_input, rpmOv) {
+            const rpm = rpmOv || state.rpm;
+            const omega = (2 * Math.PI * rpm) / 60;
+            const Q = Q_Ls_input / 1000;
+            const r1 = state.r1_mm / 1000, r2 = state.r2_mm / 1000;
+            const b1 = state.b1_mm / 1000, b2 = state.b2_mm / 1000;
+            const beta1 = state.beta1_deg * Math.PI / 180;
+            const beta2 = state.beta2_deg * Math.PI / 180;
+
+            const U1 = omega * r1, U2 = omega * r2;
+            const A1 = 2 * Math.PI * r1 * b1, A2 = 2 * Math.PI * r2 * b2;
+            const Vr1 = Q / A1, Vr2 = Q / A2;
+
+            // --- ENTRADA (1): axial sin pre-rotación => Vθ1 = 0, α1 = 90° para cualquier Q.
+            // Lo que cambia con Q es la INCIDENCIA i = β1(álabe) - β1'(flujo), que genera pérdida por choque.
+            const Vt1 = 0;
+            const V1 = Vr1;
+            const W_theta1 = U1;
+            const W1 = Math.hypot(Vr1, U1);
+            const alpha1_deg = 90.0;
+            const beta1_flow_deg = Math.atan2(Vr1, U1) * 180 / Math.PI;
+            const incidence_deg = state.beta1_deg - beta1_flow_deg;
+            const dWt1 = U1 - Vr1 / Math.tan(beta1);            // ΔWθ de choque (0 si el flujo sigue al álabe)
+            const Q_shockless = A1 * U1 * Math.tan(beta1);       // m3/s con i = 0
+
+            // --- SALIDA (2) con deslizamiento de Stodola: Vθ2 = Vθ2,ideal - U2·π·sen β2 / Z
+            const Vt2_ideal = U2 - Vr2 / Math.tan(beta2);
+            const slipVel = U2 * Math.PI * Math.sin(beta2) / state.Z;
+            const Vt2 = state.useSlip ? Vt2_ideal - slipVel : Vt2_ideal;
+            const sigma_stodola = Vt2_ideal > 1e-6 ? Math.max(0, Math.min(1, 1 - slipVel / Vt2_ideal)) : 1;
+            const sigma = state.useSlip ? sigma_stodola : 1.0;
+            const W_theta2 = U2 - Vt2;
+            const V2 = Math.hypot(Vr2, Vt2);
+            const W2 = Math.hypot(Vr2, W_theta2);
+            const alpha2_deg = (V2 < 1e-5) ? 90.0 : (Math.atan2(Vr2, Vt2) * 180 / Math.PI);
+
+            // --- EULER (Vθ1 = 0)
+            const He_ideal = Math.max(0, U2 * Vt2_ideal / G);
+            const He = Math.max(0, U2 * Vt2 / G);
+
+            // --- PÉRDIDAS: fricción calibrada en el BEP geométrico (φ2 = Vr2/U2 = 0.08), independiente de β1
+            const PHI_BEP = 0.08;
+            const Q_bep = PHI_BEP * U2 * A2;                    // m3/s
+            const Vt2_bep = U2 - (Q_bep / A2) / Math.tan(beta2) - (state.useSlip ? slipVel : 0);
+            const He_bep = Math.max(1.0, U2 * Vt2_bep / G);
+            const k_friction = He_bep * (1 - state.eta_h_max) / (Q_bep * Q_bep);
+            const h_friction = k_friction * Q * Q;
+            const h_shock = 0.6 * dWt1 * dWt1 / (2 * G);        // pérdida por incidencia, ξ = 0.6
+            const H = Math.max(0, He - h_friction - h_shock);
+            const dP_kPa = (state.rho * G * H) / 1000;
+
+            // --- TORQUE Y POTENCIAS (fricción de disco: T = k·ρ·ω²·r2⁵, k ≈ 0.003 para dos caras)
+            const T_fluid = state.rho * Q * r2 * Vt2;
+            const T_disk = 0.003 * state.rho * omega * omega * Math.pow(r2, 5);
+            const T_shaft = (Math.max(0, T_fluid) + T_disk) / state.eta_m;
+            const F_tan2 = T_shaft / r2;
+            const P_hyd_kW = (state.rho * G * Q * H) / 1000;
+            const P_shaft_kW = (T_shaft * omega) / 1000;
+            const P_shaft_HP = P_shaft_kW * 1.34102;
+            const eta_global = (P_shaft_kW > 0.001 && Q > 0) ? Math.min(1, P_hyd_kW / P_shaft_kW) : 0;
+
+            // Velocidad específica de DISEÑO (en el BEP): Ns = N·√Q / H^(3/4)  [rpm, m3/s, m]
+            const H_bep = He_bep * state.eta_h_max;
+            const Ns = H_bep > 0.2 ? rpm * Math.sqrt(Q_bep) / Math.pow(H_bep, 0.75) : 0;
+
+            return {
+                omega, Q, r1, r2, b1, b2, beta1, beta2,
+                U1, U2, Vr1, Vr2, Vt1, Vt2, Vt2_ideal,
+                V1, V2, W1, W2, W_theta1, W_theta2,
+                alpha1_deg, alpha2_deg, incidence_deg, beta1_flow_deg, dWt1,
+                sigma_stodola, sigma,
+                He_ideal, He, H, dP_kPa,
+                h_friction, h_shock,
+                T_fluid, T_shaft, F_tan2,
+                P_hyd_kW, P_shaft_kW, P_shaft_HP,
+                eta_global, Ns, Q_shockless, Q_bep
+            };
+        }
+
+        // =========================================================================
+        // ACTUALIZACIÓN DE INTERFAZ, KPIs Y DIAGNÓSTICOS
+        // =========================================================================
+        function updateSimulation() {
+            const p = calculatePumpPhysics(state.Q_Ls);
+
+            // Actualizar etiquetas secundarias de inputs
+            els.disp_omega.textContent = `${p.omega.toFixed(1)} rad/s`;
+            els.disp_Qm3h.textContent = `${(state.Q_Ls * 3.6).toFixed(1)} m³/h`;
+            els.disp_sigma.textContent = `σ = ${p.sigma_stodola.toFixed(3)}`;
+
+            // Badge tipo de álabe según beta2
+            if (state.beta2_deg < 88) {
+                els.badge_blade_type.textContent = 'Curvado atrás (<90°)';
+                els.badge_blade_type.className = 'px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-100 text-emerald-800';
+            } else if (state.beta2_deg <= 92) {
+                els.badge_blade_type.textContent = 'Álabe Radial (≈90°)';
+                els.badge_blade_type.className = 'px-2 py-0.5 text-[10px] font-bold rounded bg-amber-100 text-amber-800';
+            } else {
+                els.badge_blade_type.textContent = 'Curvado adelante (>90°)';
+                els.badge_blade_type.className = 'px-2 py-0.5 text-[10px] font-bold rounded bg-rose-100 text-rose-800';
+            }
+
+            // Actualizar Tarjetas KPI
+            els.kpi_He.textContent = `${p.He.toFixed(2)} m`;
+            els.kpi_He_ideal.textContent = `Ideal: ${p.He_ideal.toFixed(2)} m`;
+            els.kpi_H.textContent = `${p.H.toFixed(2)} m`;
+            els.kpi_dP.textContent = `ΔP: ${p.dP_kPa.toFixed(1)} kPa`;
+            els.kpi_T.textContent = `${p.T_shaft.toFixed(2)} N·m`;
+            els.kpi_Ft.textContent = `F_tan2: ${p.F_tan2.toFixed(1)} N`;
+            els.kpi_Ph.textContent = `${p.P_hyd_kW.toFixed(2)} kW`;
+            els.kpi_eta_total.textContent = `η_global: ${(p.eta_global * 100).toFixed(1)}%`;
+            els.kpi_Pshaft.textContent = `${p.P_shaft_kW.toFixed(2)} kW`;
+            els.kpi_hp.textContent = `${p.P_shaft_HP.toFixed(2)} HP`;
+            els.kpi_Ns.textContent = p.Ns.toFixed(1);
+
+            // Clasificación según velocidad específica Ns (SI: rpm, m3/s, m)
+            let impellerClass = 'Flujo Radial Lento';
+            if (state.Q_Ls === 0) impellerClass = 'Caudal Nulo';
+            else if (p.Ns < 25) impellerClass = 'Radial Puro (Bajo Ns)';
+            else if (p.Ns < 55) impellerClass = 'Radial (Ns media)';
+            else if (p.Ns < 110) impellerClass = 'Flujo Mixto';
+            else impellerClass = 'Flujo Axial';
+            els.kpi_impeller_type.textContent = impellerClass;
+
+            // Tabla de Triángulos de Velocidades
+            els.tbl_U1.textContent = p.U1.toFixed(2);
+            els.tbl_U2.textContent = p.U2.toFixed(2);
+            els.tbl_Vr1.textContent = p.Vr1.toFixed(2);
+            els.tbl_Vr2.textContent = p.Vr2.toFixed(2);
+            els.tbl_Vt1.textContent = p.Vt1.toFixed(2);
+            els.tbl_Vt2.textContent = p.Vt2.toFixed(2);
+            els.tbl_V1.textContent = p.V1.toFixed(2);
+            els.tbl_V2.textContent = p.V2.toFixed(2);
+            els.tbl_W1.textContent = p.W1.toFixed(2);
+            els.tbl_W2.textContent = p.W2.toFixed(2);
+            els.tbl_alpha1.textContent = `${p.alpha1_deg.toFixed(1)}°`;
+            els.tbl_alpha2.textContent = `${p.alpha2_deg.toFixed(1)}°`;
+
+            // Banner de Diagnóstico Hidrodinámico Pedagógico
+            updateDiagnosticBanner(p);
+
+            // Actualizar cálculos en vivo de la Pestaña 2
+            updateLiveMathPanel(p);
+
+            // Actualizar métricas de retos Pestaña 3
+            updateChallengeMetrics(p);
+
+            // Redibujar gráficos estáticos si estamos en Pestaña 1
+            if (state.activeTab === 1) {
+                drawTrianglesCanvas(p);
+                drawHQChart(p);
+                drawPQChart(p);
+            }
+        }
+
+        function updateDiagnosticBanner(p) {
+            const shockAngleDiff = Math.abs(p.incidence_deg);
+            if (state.Q_Ls === 0) {
+                els.diagnosticBanner.className = 'bg-amber-50 border border-amber-300 text-amber-900 px-4 py-2.5 rounded-xl flex items-start sm:items-center gap-3 text-xs sm:text-sm';
+                els.diagnosticIcon.className = 'fa-solid fa-triangle-exclamation text-amber-600 text-base';
+                els.diagnosticText.innerHTML = `<b>Operación a válvula cerrada (Shut-off, Q = 0):</b> Toda la potencia al eje (${p.P_shaft_kW.toFixed(2)} kW) se disipa en calor por fricción de disco y recirculación interna. ¡No operar prolongadamente así!`;
+            } else if (state.beta2_deg > 92) {
+                els.diagnosticBanner.className = 'bg-rose-50 border border-rose-300 text-rose-900 px-4 py-2.5 rounded-xl flex items-start sm:items-center gap-3 text-xs sm:text-sm';
+                els.diagnosticIcon.className = 'fa-solid fa-bolt text-rose-600 text-base';
+                els.diagnosticText.innerHTML = `<b>Alerta de diseño (β₂ = ${state.beta2_deg}° > 90°):</b> Álabes curvados hacia adelante. La curva H-Q crece con el caudal y la potencia al eje aumenta agresivamente, con alto riesgo de sobrecarga del motor.`;
+            } else if (shockAngleDiff > 3) {
+                const dir = p.incidence_deg > 0 ? 'incidencia positiva (caudal bajo respecto al caudal sin choque)' : 'incidencia negativa (caudal alto respecto al caudal sin choque)';
+                els.diagnosticBanner.className = 'bg-amber-50 border border-amber-300 text-amber-900 px-4 py-2.5 rounded-xl flex items-start sm:items-center gap-3 text-xs sm:text-sm';
+                els.diagnosticIcon.className = 'fa-solid fa-circle-exclamation text-amber-600 text-base';
+                els.diagnosticText.innerHTML = `<b>Pérdida por choque en la entrada (incidencia i = β₁ − β₁′ = ${p.incidence_deg.toFixed(1)}°):</b> Se presenta ${dir}. El caudal ideal sin choque para este β₁ es <b>${(p.Q_shockless * 1000).toFixed(1)} L/s</b>.`;
+            } else {
+                els.diagnosticBanner.className = 'bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-2.5 rounded-xl flex items-start sm:items-center gap-3 text-xs sm:text-sm';
+                els.diagnosticIcon.className = 'fa-solid fa-circle-check text-emerald-600 text-base';
+                els.diagnosticText.innerHTML = `<b>Condición hidrodinámica óptima:</b> Entrada sin choque apreciable (i = ${p.incidence_deg.toFixed(1)}°), álabes curvados hacia atrás estables (β₂ = ${state.beta2_deg}°) y eficiencia global de <b>${(p.eta_global * 100).toFixed(1)}%</b>.`;
+            }
+        }
+
+        function updateLiveMathPanel(p) {
+            els.live_calc_torque.innerHTML = `
+                <div><b>Sustitución en vivo (SI):</b></div>
+                <div>• ρ = ${state.rho} kg/m³ | Q = ${p.Q.toFixed(4)} m³/s | ω = ${p.omega.toFixed(2)} rad/s</div>
+                <div>• r₂·Vθ₂ = (${p.r2.toFixed(3)} m)(${p.Vt2.toFixed(2)} m/s) = ${(p.r2 * p.Vt2).toFixed(4)} m²/s</div>
+                <div>• r₁·Vθ₁ = (${p.r1.toFixed(3)} m)(${p.Vt1.toFixed(2)} m/s) = ${(p.r1 * p.Vt1).toFixed(4)} m²/s</div>
+                <div class="text-eafit-blue font-bold pt-1">⇒ T_fluido = ${p.T_fluid.toFixed(2)} N·m | T_eje (con fricción y ηₘ) = ${p.T_shaft.toFixed(2)} N·m</div>
+            `;
+
+            els.live_calc_euler.innerHTML = `
+                <div><b>Sustitución en vivo (SI):</b></div>
+                <div>• U₂ = ${p.U2.toFixed(2)} m/s | Vθ₂,ideal = ${p.Vt2_ideal.toFixed(2)} m/s | σ = ${p.sigma.toFixed(3)}</div>
+                <div>• Vθ₂ = Vθ₂,ideal − U₂·π·sen β₂/Z = ${p.Vt2.toFixed(2)} m/s (σ = Vθ₂/Vθ₂,ideal)</div>
+                <div>• H_Euler = (${p.U2.toFixed(2)}×${p.Vt2.toFixed(2)} - ${p.U1.toFixed(2)}×${p.Vt1.toFixed(2)}) / 9.81 = <b>${p.He.toFixed(2)} m</b></div>
+                <div class="text-emerald-700 font-bold pt-1">⇒ H_real = H_Euler - h_fricción (${p.h_friction.toFixed(2)} m) - h_choque (${p.h_shock.toFixed(2)} m) = ${p.H.toFixed(2)} m</div>
+            `;
+        }
+
+        // =========================================================================
+        // RENDERIZADO CANVAS 1: IMPULSOR ANIMADO, VOLUTA, PARTÍCULAS Y VECTORES
+        // =========================================================================
+        function initParticles() {
+            particles.length = 0;
+            for (let i = 0; i < NUM_PARTICLES; i++) {
+                particles.push({
+                    rNorm: Math.random(), // 0 en r1, 1 en r2
+                    thetaOffset: Math.random() * Math.PI * 2,
+                    inVolute: Math.random() > 0.75,
+                    voluteAngle: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function resizeCanvasToContainer(canvas) {
+            const parent = canvas.parentElement;
+            const cssW = Math.max(1, parent.clientWidth);
+            const cssH = Math.max(1, parent.clientHeight);
+            const dpr = window.devicePixelRatio || 1;
+            const pxW = Math.floor(cssW * dpr);
+            const pxH = Math.floor(cssH * dpr);
+            if (canvas.width !== pxW || canvas.height !== pxH) {
+                canvas.width = pxW;
+                canvas.height = pxH;
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            return { ctx, width: cssW, height: cssH };
+        }
+
+        function animationLoop(timestamp) {
+            if (state.isPlaying) {
+                const speedFactor = state.slowMo ? 0.12 : 1.0;
+                // Velocidad angular visual escalada pero proporcional a RPM
+                const visualOmega = (state.rpm / 1750) * 2.2 * speedFactor;
+                state.impellerAngle = (state.impellerAngle + visualOmega * 0.016) % (Math.PI * 2);
+                updateParticles(speedFactor);
+            }
+
+            if (state.activeTab === 1) {
+                drawImpellerCanvas();
+            }
+            requestAnimationFrame(animationLoop);
+        }
+
+        function updateParticles(speedFactor) {
+            const flowSpeed = (state.Q_Ls / 45) * 0.018 * speedFactor;
+            const rotSpeed = (state.rpm / 1750) * 0.035 * speedFactor;
+
+            particles.forEach(pt => {
+                if (!pt.inVolute) {
+                    // Movimiento radial dentro del impulsor
+                    pt.rNorm += Math.max(0.001, flowSpeed);
+                    // Arrastre tangencial creciente con el radio
+                    pt.thetaOffset += rotSpeed * (0.4 + 0.6 * pt.rNorm);
+                    if (pt.rNorm >= 1.0) {
+                        pt.inVolute = true;
+                        pt.voluteAngle = pt.thetaOffset;
+                    }
+                } else {
+                    // Movimiento en la voluta hacia la descarga (arriba a la derecha)
+                    pt.voluteAngle += Math.max(0.005, flowSpeed * 1.4 + rotSpeed * 0.45);
+                    if (pt.voluteAngle > Math.PI * 2.25) {
+                        pt.inVolute = false;
+                        pt.rNorm = 0.02;
+                        pt.thetaOffset = Math.random() * Math.PI * 2;
+                    }
+                }
+            });
+        }
+
+        function drawImpellerCanvas() {
+            if (!els.impellerCanvas) return;
+            const { ctx, width, height } = resizeCanvasToContainer(els.impellerCanvas);
+            const p = calculatePumpPhysics(state.Q_Ls);
+
+            ctx.clearRect(0, 0, width, height);
+
+            // Centro ligeramente desplazado a la izquierda-abajo para dar espacio a la descarga de la voluta
+            const cx = width * 0.45;
+            const cy = height * 0.54;
+            const maxRadiusPx = Math.min(width, height) * 0.34;
+
+            // Escala visual de radios r1 y r2
+            const scaleR = maxRadiusPx / 0.22; // referencia 220 mm
+            const R2 = Math.max(55, Math.min(maxRadiusPx, p.r2 * scaleR));
+            const R1 = Math.max(20, Math.min(R2 * 0.68, p.r1 * scaleR));
+
+            // 1. DIBUJAR CARCASA ESPIRAL (VOLUTA) Y DIFUSOR DE DESCARGA
+            ctx.save();
+            ctx.beginPath();
+            const voluteStartR = R2 * 1.08;
+            const voluteGrowth = R2 * 0.36;
+            for (let a = 0; a <= Math.PI * 2; a += 0.05) {
+                // La lengua de la voluta está en a = 0 (derecha, 3 en punto) y crece en sentido antihorario
+                const rVol = voluteStartR + (a / (Math.PI * 2)) * voluteGrowth;
+                const vx = cx + rVol * Math.cos(-a);
+                const vy = cy + rVol * Math.sin(-a);
+                if (a === 0) ctx.moveTo(vx, vy);
+                else ctx.lineTo(vx, vy);
+            }
+            // Canal de descarga tangencial hacia arriba
+            const dischargeTopY = Math.max(16, cy - R2 * 1.55);
+            const outerDischargeX = cx + voluteStartR + voluteGrowth;
+            const innerDischargeX = cx + voluteStartR;
+            ctx.lineTo(outerDischargeX, dischargeTopY);
+            ctx.lineTo(innerDischargeX, dischargeTopY);
+            ctx.lineTo(innerDischargeX, cy);
+            ctx.closePath();
+
+            const voluteGrad = ctx.createRadialGradient(cx, cy, R1, cx, cy, R2 * 1.5);
+            voluteGrad.addColorStop(0, '#1E293B');
+            voluteGrad.addColorStop(0.6, '#0F172A');
+            voluteGrad.addColorStop(1, '#1E3A5F');
+            ctx.fillStyle = voluteGrad;
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#475569';
+            ctx.stroke();
+
+            // Flecha de descarga en la brida superior
+            const midDisX = (innerDischargeX + outerDischargeX) / 2;
+            drawArrow(ctx, midDisX, dischargeTopY + 34, midDisX, dischargeTopY + 4, '#38BDF8', 2.5);
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = 'bold 10px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillText('DESCARGA', midDisX, dischargeTopY - 4);
+            ctx.restore();
+
+            // 2. DISCO DEL IMPULSOR (SHROUD POSTERIOR)
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, R2, 0, Math.PI * 2);
+            const impGrad = ctx.createRadialGradient(cx, cy, R1 * 0.5, cx, cy, R2);
+            impGrad.addColorStop(0, 'rgba(30, 58, 138, 0.45)');
+            impGrad.addColorStop(1, 'rgba(15, 23, 42, 0.85)');
+            ctx.fillStyle = impGrad;
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+            ctx.stroke();
+
+            // 3. ÁLABES CURVADOS (GEOMETRÍA SEGÚN beta1 Y beta2)
+            // Giro en sentido antihorario (estándar matemático: +theta)
+            const Z = state.Z;
+            const beta1Rad = state.beta1_deg * Math.PI / 180;
+            const beta2Rad = state.beta2_deg * Math.PI / 180;
+
+            for (let i = 0; i < Z; i++) {
+                const baseAngle = state.impellerAngle + (i * 2 * Math.PI) / Z;
+                drawBlade(ctx, cx, cy, R1, R2, baseAngle, beta1Rad, beta2Rad, i === 0);
+            }
+
+            // Ojo de succión central (r1) y eje
+            ctx.beginPath();
+            ctx.arc(cx, cy, R1, 0, Math.PI * 2);
+            ctx.fillStyle = '#0B1120';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#38BDF8';
+            ctx.stroke();
+
+            // Tuerca del eje
+            ctx.beginPath();
+            ctx.arc(cx, cy, Math.max(8, R1 * 0.28), 0, Math.PI * 2);
+            ctx.fillStyle = '#64748B';
+            ctx.fill();
+            ctx.strokeStyle = '#CBD5E1';
+            ctx.stroke();
+            ctx.restore();
+
+            // 4. PARTÍCULAS DE FLUIDO (COLOREADAS POR ENERGÍA/PRESIÓN)
+            if (state.showParticles) {
+                particles.forEach(pt => {
+                    let px, py, ratio;
+                    if (!pt.inVolute) {
+                        ratio = pt.rNorm;
+                        const rCurr = R1 + ratio * (R2 - R1);
+                        const ang = -pt.thetaOffset;
+                        px = cx + rCurr * Math.cos(ang);
+                        py = cy + rCurr * Math.sin(ang);
+                    } else {
+                        ratio = 1.0;
+                        const a = pt.voluteAngle;
+                        if (a <= Math.PI * 2) {
+                            const rVol = R2 * 1.04 + (a / (Math.PI * 2)) * (voluteGrowth * 0.75);
+                            px = cx + rVol * Math.cos(-a);
+                            py = cy + rVol * Math.sin(-a);
+                        } else {
+                            const progressOut = (a - Math.PI * 2) / (Math.PI * 0.25);
+                            px = midDisX + (Math.random() - 0.5) * 6;
+                            py = cy - progressOut * (cy - dischargeTopY);
+                        }
+                    }
+
+                    // Gradiente de color de azul frío (baja presión) a naranja/rojo (alta presión)
+                    const hue = Math.round(210 * (1 - ratio)); // 210 (azul) -> 0 (rojo)
+                    ctx.beginPath();
+                    ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+                    ctx.fillStyle = `hsl(${hue}, 90%, 58%)`;
+                    ctx.fill();
+                });
+            }
+
+            // 5. VECTORES DE VELOCIDAD EN UN ÁLABE DE REFERENCIA (PUNTOS 1 Y 2)
+            if (state.showVectorsImpeller) {
+                const refAngle1 = state.impellerAngle;
+                // Calcular ángulo final del álabe de referencia para ubicar el punto 2
+                const wrapAngle = computeBladeWrapAngle(R1, R2, beta1Rad, beta2Rad);
+                const refAngle2 = refAngle1 - wrapAngle;
+
+                // Punto 1 (Entrada)
+                const x1 = cx + R1 * Math.cos(-refAngle1);
+                const y1 = cy + R1 * Math.sin(-refAngle1);
+                drawVelocityVectorsAtPoint(ctx, cx, cy, x1, y1, -refAngle1, p.U1, p.Vr1, p.Vt1, '1');
+
+                // Punto 2 (Salida)
+                const x2 = cx + R2 * Math.cos(-refAngle2);
+                const y2 = cy + R2 * Math.sin(-refAngle2);
+                drawVelocityVectorsAtPoint(ctx, cx, cy, x2, y2, -refAngle2, p.U2, p.Vr2, p.Vt2, '2');
+            }
+
+            // 6. VECTORES DE TORQUE Y FUERZAS HIDRODINÁMICAS
+            if (state.showForces) {
+                // Arco de torque motor aplicado en sentido antihorario
+                const arcR = R2 * 1.18;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(cx, cy, arcR, -Math.PI * 0.78, -Math.PI * 0.52);
+                ctx.strokeStyle = '#F43F5E';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // Punta de flecha del torque
+                const tipAng = -Math.PI * 0.78;
+                const tx = cx + arcR * Math.cos(tipAng);
+                const ty = cy + arcR * Math.sin(tipAng);
+                drawArrow(ctx, tx + 6, ty - 4, tx, ty, '#F43F5E', 3);
+
+                ctx.fillStyle = '#FDA4AF';
+                ctx.font = 'bold 11px JetBrains Mono';
+                ctx.textAlign = 'right';
+                ctx.fillText(`τ = ${p.T_shaft.toFixed(1)} N·m`, tx - 8, ty - 6);
+                ctx.restore();
+            }
+        }
+
+        function bladeWrapProfile(R1, R2, beta1, beta2, steps) {
+            // dθ = cot β(r) · dr / r, con β interpolado linealmente en r (β1 en R1, β2 en R2)
+            const th = [0];
+            const dr = (R2 - R1) / steps;
+            for (let s = 1; s <= steps; s++) {
+                const t = (s - 0.5) / steps;
+                const b = beta1 + t * (beta2 - beta1);
+                const r = R1 + t * (R2 - R1);
+                th.push(th[s - 1] + dr / (r * Math.tan(b)));
+            }
+            return th;
+        }
+
+        function computeBladeWrapAngle(R1, R2, beta1, beta2) {
+            const th = bladeWrapProfile(R1, R2, beta1, beta2, 40);
+            return th[th.length - 1];
+        }
+
+        function drawBlade(ctx, cx, cy, R1, R2, startAngle, beta1, beta2, isHighlight) {
+            const steps = 40;
+            const th = bladeWrapProfile(R1, R2, beta1, beta2, steps);
+            ctx.beginPath();
+            for (let s = 0; s <= steps; s++) {
+                const r = R1 + (s / steps) * (R2 - R1);
+                const theta = -(startAngle - th[s]);
+                const x = cx + r * Math.cos(theta);
+                const y = cy + r * Math.sin(theta);
+                if (s === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.lineWidth = isHighlight ? 4 : 3;
+            ctx.strokeStyle = isHighlight ? '#F8FAFC' : '#94A3B8';
+            ctx.lineCap = 'round';
+            ctx.stroke();
+        }
+
+        function drawVelocityVectorsAtPoint(ctx, cx, cy, px, py, canvasAngle, U, Vr, Vt, labelSuffix) {
+            // Vector unitario radial hacia afuera: er = (cos(a), sin(a))
+            // Giro antihorario en pantalla (donde Y crece hacia abajo) corresponde a ángulo decreciente:
+            // Vector unitario tangencial en dirección de giro: et = (sin(a), -cos(a))
+            const erx = Math.cos(canvasAngle);
+            const ery = Math.sin(canvasAngle);
+            const etx = Math.sin(canvasAngle);
+            const ety = -Math.cos(canvasAngle);
+
+            const scaleV = 2.4; // px por m/s
+
+            // Vector U (Celeste)
+            const ux = etx * U * scaleV;
+            const uy = ety * U * scaleV;
+            drawArrow(ctx, px, py, px + ux, py + uy, '#38BDF8', 2.2);
+
+            // Vector V absoluto = Vr * er + Vt * et (Verde)
+            const vx = (erx * Vr + etx * Vt) * scaleV;
+            const vy = (ery * Vr + ety * Vt) * scaleV;
+            drawArrow(ctx, px, py, px + vx, py + vy, '#34D399', 2.5);
+
+            // Vector W relativo = V - U (Ámbar)
+            drawArrow(ctx, px + ux, py + uy, px + vx, py + vy, '#FBBF24', 2.0);
+
+            // Etiqueta del punto
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 11px JetBrains Mono';
+            ctx.fillText(`P${labelSuffix}`, px + 6, py - 6);
+        }
+
+        function drawArrow(ctx, fromX, fromY, toX, toY, color, lineWidth = 2) {
+            const headlen = 7;
+            const dx = toX - fromX;
+            const dy = toY - fromY;
+            const len = Math.hypot(dx, dy);
+            if (len < 2) return;
+            const angle = Math.atan2(dy, dx);
+
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = lineWidth;
+            ctx.beginPath();
+            ctx.moveTo(fromX, fromY);
+            ctx.lineTo(toX, toY);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(toX, toY);
+            ctx.lineTo(toX - headlen * Math.cos(angle - Math.PI / 6), toY - headlen * Math.sin(angle - Math.PI / 6));
+            ctx.lineTo(toX - headlen * Math.cos(angle + Math.PI / 6), toY - headlen * Math.sin(angle + Math.PI / 6));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // =========================================================================
+        // RENDERIZADO CANVAS 2: TRIÁNGULOS DE VELOCIDADES GEOMÉTRICOS (1 Y 2)
+        // =========================================================================
+        function drawTrianglesCanvas(p) {
+            if (!els.trianglesCanvas) return;
+            const { ctx, width, height } = resizeCanvasToContainer(els.trianglesCanvas);
+            ctx.clearRect(0, 0, width, height);
+
+            // Dividir en dos paneles: Izquierda (Entrada 1), Derecha (Salida 2)
+            const halfW = width / 2;
+
+            // Línea divisoria central
+            ctx.strokeStyle = '#E2E8F0';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(halfW, 12);
+            ctx.lineTo(halfW, height - 12);
+            ctx.stroke();
+
+            // Dibujar Triángulo 1 (Izquierda)
+            drawSingleTriangle(ctx, {
+                title: 'ENTRADA (r₁)',
+                x0: halfW * 0.16,
+                y0: height * 0.78,
+                maxW: halfW * 0.72,
+                maxH: height * 0.56,
+                U: p.U1,
+                Vr: p.Vr1,
+                Vt: p.Vt1,
+                betaDeg: p.beta1_flow_deg,
+                betaLabel: "β₁′",
+                alphaDeg: p.alpha1_deg
+            });
+
+            // Dibujar Triángulo 2 (Derecha)
+            drawSingleTriangle(ctx, {
+                title: 'SALIDA (r₂)',
+                x0: halfW + halfW * 0.14,
+                y0: height * 0.78,
+                maxW: halfW * 0.74,
+                maxH: height * 0.56,
+                U: p.U2,
+                Vr: p.Vr2,
+                Vt: p.Vt2,
+                betaDeg: state.beta2_deg,
+                alphaDeg: p.alpha2_deg
+            });
+        }
+
+        function drawSingleTriangle(ctx, cfg) {
+            const { title, x0, y0, maxW, maxH, U, Vr, Vt, betaDeg, alphaDeg, betaLabel } = cfg;
+
+            // Título del subpanel
+            ctx.fillStyle = '#002855';
+            ctx.font = 'bold 11px Inter';
+            ctx.textAlign = 'left';
+            ctx.fillText(title, x0, 20);
+
+            // Determinar escala para que el triángulo quepa cómodamente
+            const maxHorizontal = Math.max(U, Math.abs(Vt), U - Vt, 1);
+            const maxVertical = Math.max(Vr, 1);
+            const scale = Math.min(maxW / maxHorizontal, maxH / maxVertical);
+
+            // Origen O = (x0, y0)
+            // Vector U hacia la derecha: (x0, y0) -> (x0 + U*scale, y0)
+            const ux = x0 + U * scale;
+            const uy = y0;
+
+            // Punta de V (y de W): (x0 + Vt*scale, y0 - Vr*scale)
+            const vx = x0 + Vt * scale;
+            const vy = y0 - Vr * scale;
+
+            // Línea punteada de proyección radial Vr
+            ctx.save();
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = '#94A3B8';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(vx, vy);
+            ctx.lineTo(vx, y0);
+            ctx.stroke();
+            ctx.restore();
+
+            // Vector U (Azul)
+            drawArrow(ctx, x0, y0, ux, uy, '#0284C7', 2.5);
+            ctx.fillStyle = '#0284C7';
+            ctx.font = 'bold 10px JetBrains Mono';
+            ctx.fillText(`U=${U.toFixed(1)}`, (x0 + ux) / 2 - 14, y0 + 14);
+
+            // Vector V absoluto (Verde)
+            drawArrow(ctx, x0, y0, vx, vy, '#059669', 2.5);
+            ctx.fillStyle = '#059669';
+            ctx.fillText(`V`, (x0 + vx) / 2 - 14, (y0 + vy) / 2 - 4);
+
+            // Vector W relativo desde punta de U hasta punta de V (Ámbar)
+            drawArrow(ctx, ux, uy, vx, vy, '#D97706', 2.5);
+            ctx.fillStyle = '#B45309';
+            ctx.fillText(`W`, (ux + vx) / 2 + 5, (uy + vy) / 2 - 4);
+
+            // Etiquetas de ángulos alpha y beta
+            ctx.fillStyle = '#475569';
+            ctx.font = '10px JetBrains Mono';
+            ctx.fillText(`α=${alphaDeg.toFixed(0)}°`, x0, y0 + 26);
+            ctx.fillText(`${betaLabel || "β"}=${betaDeg.toFixed(0)}°`, ux - 28, y0 + 26);
+        }
+
+        // =========================================================================
+        // RENDERIZADO GRÁFICAS CARACTERÍSTICAS (H-Q, P-Q, EFICIENCIA)
+        // =========================================================================
+        function drawHQChart(currentP) {
+            if (!els.hqChartCanvas) return;
+            const { ctx, width, height } = resizeCanvasToContainer(els.hqChartCanvas);
+            ctx.clearRect(0, 0, width, height);
+
+            const pad = { top: 20, right: 20, bottom: 36, left: 48 };
+            const plotW = width - pad.left - pad.right;
+            const plotH = height - pad.top - pad.bottom;
+
+            const maxQ = Math.max(80, state.Q_Ls * 1.35, currentP.Q_shockless * 1000 * 1.4);
+            const samples = 50;
+            const pts = [];
+            let maxH = 10;
+
+            for (let i = 0; i <= samples; i++) {
+                const q = (i / samples) * maxQ;
+                const res = calculatePumpPhysics(q);
+                pts.push({ q, He_ideal: res.He_ideal, He: res.He, H: res.H });
+                maxH = Math.max(maxH, res.He_ideal * 1.1, res.H * 1.15);
+            }
+
+            // Ejes y cuadrícula
+            drawAxes(ctx, pad, plotW, plotH, maxQ, maxH, 'Caudal Q (L/s)', 'Altura H (m)');
+
+            const toX = q => pad.left + (q / maxQ) * plotW;
+            const toY = h => pad.top + plotH - (h / maxH) * plotH;
+
+            // 1. Curva Euler Ideal (gris punteado)
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = '#94A3B8';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(toX(pt.q), toY(pt.He_ideal)) : ctx.lineTo(toX(pt.q), toY(pt.He_ideal)));
+            ctx.stroke();
+            ctx.restore();
+
+            // 2. Curva Euler con Deslizamiento (azul claro)
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(toX(pt.q), toY(pt.He)) : ctx.lineTo(toX(pt.q), toY(pt.He)));
+            ctx.stroke();
+
+            // 3. Curva Real Manométrica H-Q (azul marino EAFIT)
+            ctx.strokeStyle = '#002855';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(toX(pt.q), toY(pt.H)) : ctx.lineTo(toX(pt.q), toY(pt.H)));
+            ctx.stroke();
+
+            // Punto de operación actual
+            const opX = toX(state.Q_Ls);
+            const opY = toY(currentP.H);
+            ctx.beginPath();
+            ctx.arc(opX, opY, 6, 0, Math.PI * 2);
+            ctx.fillStyle = '#EF4444';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.stroke();
+
+            // Leyenda compacta
+            ctx.font = '10px Inter';
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#64748B'; ctx.fillText('--- H Euler Ideal', pad.left + 8, pad.top + 12);
+            ctx.fillStyle = '#0284C7'; ctx.fillText('— H Euler (c/ σ)', pad.left + 100, pad.top + 12);
+            ctx.fillStyle = '#002855'; ctx.fillText('▬ H Real', pad.left + 195, pad.top + 12);
+        }
+
+        function drawPQChart(currentP) {
+            if (!els.pqChartCanvas) return;
+            const { ctx, width, height } = resizeCanvasToContainer(els.pqChartCanvas);
+            ctx.clearRect(0, 0, width, height);
+
+            const pad = { top: 20, right: 42, bottom: 36, left: 48 };
+            const plotW = width - pad.left - pad.right;
+            const plotH = height - pad.top - pad.bottom;
+
+            const maxQ = Math.max(80, state.Q_Ls * 1.35, currentP.Q_shockless * 1000 * 1.4);
+            const samples = 50;
+            const pts = [];
+            let maxP = 2;
+
+            for (let i = 0; i <= samples; i++) {
+                const q = (i / samples) * maxQ;
+                const res = calculatePumpPhysics(q);
+                pts.push({ q, Pshaft: res.P_shaft_kW, Phyd: res.P_hyd_kW, eta: res.eta_global * 100 });
+                maxP = Math.max(maxP, res.P_shaft_kW * 1.15);
+            }
+
+            drawAxes(ctx, pad, plotW, plotH, maxQ, maxP, 'Caudal Q (L/s)', 'Potencia (kW)');
+
+            // Eje derecho para Eficiencia (0 - 100%)
+            ctx.fillStyle = '#10B981';
+            ctx.font = '10px JetBrains Mono';
+            ctx.textAlign = 'left';
+            ctx.fillText('100%', pad.left + plotW + 4, pad.top + 8);
+            ctx.fillText('50%', pad.left + plotW + 4, pad.top + plotH * 0.5 + 3);
+            ctx.fillText('0%', pad.left + plotW + 4, pad.top + plotH);
+
+            const toX = q => pad.left + (q / maxQ) * plotW;
+            const toYP = p => pad.top + plotH - (p / maxP) * plotH;
+            const toYEta = e => pad.top + plotH - (e / 100) * plotH;
+
+            // Curva Potencia al Eje (Rojo/Rosa)
+            ctx.strokeStyle = '#E11D48';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(toX(pt.q), toYP(pt.Pshaft)) : ctx.lineTo(toX(pt.q), toYP(pt.Pshaft)));
+            ctx.stroke();
+
+            // Curva Potencia Hidráulica (Azul)
+            ctx.strokeStyle = '#0284C7';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(toX(pt.q), toYP(pt.Phyd)) : ctx.lineTo(toX(pt.q), toYP(pt.Phyd)));
+            ctx.stroke();
+
+            // Curva Eficiencia Global (Verde Esmeralda)
+            ctx.strokeStyle = '#10B981';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            pts.forEach((pt, idx) => idx === 0 ? ctx.moveTo(toX(pt.q), toYEta(pt.eta)) : ctx.lineTo(toX(pt.q), toYEta(pt.eta)));
+            ctx.stroke();
+
+            // Marcadores en Q actual
+            const opX = toX(state.Q_Ls);
+            ctx.beginPath();
+            ctx.arc(opX, toYP(currentP.P_shaft_kW), 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#E11D48';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(opX, toYEta(currentP.eta_global * 100), 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#10B981';
+            ctx.fill();
+
+            // Leyenda
+            ctx.font = '10px Inter';
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#E11D48'; ctx.fillText('▬ P_eje', pad.left + 8, pad.top + 12);
+            ctx.fillStyle = '#0284C7'; ctx.fillText('▬ P_hid', pad.left + 65, pad.top + 12);
+            ctx.fillStyle = '#10B981'; ctx.fillText('▬ η (%)', pad.left + 122, pad.top + 12);
+        }
+
+        function drawAxes(ctx, pad, plotW, plotH, maxX, maxY, labelX, labelY) {
+            ctx.strokeStyle = '#E2E8F0';
+            ctx.lineWidth = 1;
+            ctx.fillStyle = '#64748B';
+            ctx.font = '10px JetBrains Mono';
+
+            // 4 divisiones horizontales y verticales
+            for (let i = 0; i <= 4; i++) {
+                const y = pad.top + (i / 4) * plotH;
+                ctx.beginPath();
+                ctx.moveTo(pad.left, y);
+                ctx.lineTo(pad.left + plotW, y);
+                ctx.stroke();
+
+                const valY = maxY * (1 - i / 4);
+                ctx.textAlign = 'right';
+                ctx.fillText(valY.toFixed(1), pad.left - 6, y + 3);
+
+                const x = pad.left + (i / 4) * plotW;
+                ctx.beginPath();
+                ctx.moveTo(x, pad.top);
+                ctx.lineTo(x, pad.top + plotH);
+                ctx.stroke();
+
+                const valX = maxX * (i / 4);
+                ctx.textAlign = 'center';
+                ctx.fillText(valX.toFixed(0), x, pad.top + plotH + 14);
+            }
+
+            // Etiquetas de ejes
+            ctx.fillStyle = '#1E293B';
+            ctx.font = 'bold 10px Inter';
+            ctx.textAlign = 'center';
+            ctx.fillText(labelX, pad.left + plotW / 2, pad.top + plotH + 28);
+
+            ctx.save();
+            ctx.translate(13, pad.top + plotH / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText(labelY, 0, 0);
+            ctx.restore();
+        }
+
+        function drawAllCanvases() {
+            const p = calculatePumpPhysics(state.Q_Ls);
+            drawImpellerCanvas();
+            drawTrianglesCanvas(p);
+            drawHQChart(p);
+            drawPQChart(p);
+        }
+
+        // =========================================================================
+        // PESTAÑA 3: VERIFICACIÓN DE RETOS DE DISEÑO
+        // =========================================================================
+        function updateChallengeMetrics(p = calculatePumpPhysics(state.Q_Ls)) {
+            const m1 = document.getElementById('metrics-challenge-1');
+            const m2 = document.getElementById('metrics-challenge-2');
+            const m3 = document.getElementById('metrics-challenge-3');
+            if (m1) m1.textContent = `Actual: ρ = ${state.rho} kg/m³ | Q = ${state.Q_Ls.toFixed(1)} L/s | H = ${p.H.toFixed(2)} m | i = ${p.incidence_deg.toFixed(1)}°`;
+            if (m2) m2.textContent = `Actual: N = ${state.rpm} rpm | ρ = ${state.rho} | Q = ${state.Q_Ls.toFixed(1)} L/s | β₂ = ${state.beta2_deg}° | H = ${p.H.toFixed(2)} m | P_eje = ${p.P_shaft_kW.toFixed(2)} kW`;
+            if (m3) m3.textContent = `Actual: N = ${state.rpm} rpm | Q = ${state.Q_Ls.toFixed(1)} L/s | H = ${p.H.toFixed(2)} m | i = ${p.incidence_deg.toFixed(1)}°`;
+        }
+
+        function verifyChallenge(num) {
+            const p = calculatePumpPhysics(state.Q_Ls);
+            const statusEl = document.getElementById(`status-challenge-${num}`);
+            const fbEl = document.getElementById(`feedback-challenge-${num}`);
+            fbEl.classList.remove('hidden');
+
+            let passed = false;
+            let msg = '';
+
+            if (num === 1) {
+                const okFluid = Math.abs(state.rho - 998) <= 5;
+                const okQ = Math.abs(state.Q_Ls - 40.0) <= 0.5;
+                const okH = p.H >= 22.0 && p.H <= 26.0;
+                const okAlpha = Math.abs(p.incidence_deg) <= 1.5;
+                passed = okFluid && okQ && okH && okAlpha;
+
+                if (passed) {
+                    msg = `¡Excelente trabajo! Lograste el punto de operación H = ${p.H.toFixed(2)} m a Q = 40 L/s con entrada radial limpia (i = ${p.incidence_deg.toFixed(1)}°).`;
+                } else {
+                    const hints = [];
+                    if (!okFluid) hints.push('Selecciona Agua (998 kg/m³).');
+                    if (!okQ) hints.push('Fija el caudal Q = 40 L/s.');
+                    if (!okH) hints.push(`La altura H = ${p.H.toFixed(2)} m está fuera de [22, 26] m (ajusta RPM o r₂).`);
+                    if (!okAlpha) hints.push(`i = ${p.incidence_deg.toFixed(1)}° tiene choque; ajusta β₁ (o usa "Ajustar sin choque").`);
+                    msg = 'Aún faltan criterios: ' + hints.join(' ');
+                }
+            } else if (num === 2) {
+                const okFluid = Math.abs(state.rho - 890) <= 5;
+                const okRPM = Math.abs(state.rpm - 1800) <= 10;
+                const okQ = Math.abs(state.Q_Ls - 45.0) <= 0.5;
+                const okBeta2 = state.beta2_deg <= 35.0;
+                const okH = p.H >= 18.0;
+                const okP = p.P_shaft_kW <= 11.18;
+                passed = okFluid && okRPM && okQ && okBeta2 && okH && okP;
+
+                if (passed) {
+                    msg = `¡Diseño aprobado! Con β₂ = ${state.beta2_deg}° obtienes H = ${p.H.toFixed(2)} m y una potencia al eje de ${p.P_shaft_kW.toFixed(2)} kW (≤ 11.18 kW), protegiendo el motor de 15 HP.`;
+                } else {
+                    const hints = [];
+                    if (!okFluid) hints.push('Selecciona Aceite SAE 30 (890 kg/m³).');
+                    if (!okRPM) hints.push('Ajusta N = 1800 rpm.');
+                    if (!okQ) hints.push('Fija Q = 45 L/s.');
+                    if (!okBeta2) hints.push('Reduce β₂ ≤ 35° (álabes curvados hacia atrás).');
+                    if (!okH) hints.push(`H = ${p.H.toFixed(2)} m debe ser ≥ 18.0 m (aumenta r₂, o b₂ para acercar el BEP a 45 L/s).`);
+                    if (!okP) hints.push(`P_eje = ${p.P_shaft_kW.toFixed(2)} kW excede los 11.18 kW del motor (reduce r₂ y aumenta b₂ para operar cerca del BEP y mejorar η).`);
+                    msg = 'Revisa los siguientes parámetros: ' + hints.join(' ');
+                }
+            } else if (num === 3) {
+                // Ley de semejanza: Q2/Q1 = N2/N1 => N2 = 1750 * (48 / 32) = 2625 rpm
+                const okQ = Math.abs(state.Q_Ls - 48.0) <= 0.5;
+                const okRPM = Math.abs(state.rpm - 2625) <= 25;
+                const H1 = calculatePumpPhysics(32.0, 1750).H;
+                const H_exp = H1 * Math.pow(2625 / 1750, 2);
+                const okH = Math.abs(p.H - H_exp) <= 0.04 * H_exp;
+                const okInc = Math.abs(p.incidence_deg) <= 1.5;
+                passed = okQ && okRPM && okH && okInc;
+
+                if (passed) {
+                    msg = `¡Correcto! Por leyes de semejanza, al multiplicar el caudal por 1.5 (32 → 48 L/s), las RPM aumentan en 1.5x (1750 → ${state.rpm} rpm) y la altura crece con (N₂/N₁)² = 2.25x hasta H = ${p.H.toFixed(2)} m.`;
+                } else {
+                    const hints = [];
+                    if (!okQ) hints.push('Fija el nuevo caudal en Q = 48 L/s.');
+                    if (!okRPM) hints.push(`Calcula N₂ = N₁·(Q₂/Q₁) = 1750·(48/32) = 2625 rpm (actual: ${state.rpm} rpm).`);
+                    if (!okH) hints.push(`H = ${p.H.toFixed(2)} m debe ser ≈ 2.25·H₁ = ${H_exp.toFixed(1)} m (H₁ = ${H1.toFixed(1)} m a 1750 rpm y 32 L/s); verifica la geometría nominal.`);
+                    if (!okInc) hints.push(`La incidencia i = ${p.incidence_deg.toFixed(1)}° debe ser |i| ≤ 1.5°.`);
+                    msg = 'Pista de leyes de afinidad: ' + hints.join(' ');
+                }
+            }
+
+            if (passed) {
+                statusEl.textContent = '¡Completado!';
+                statusEl.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+                fbEl.className = 'text-xs p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-medium';
+                showToast(`¡Reto ${num} superado correctamente!`);
+            } else {
+                statusEl.textContent = 'En progreso';
+                statusEl.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800';
+                fbEl.className = 'text-xs p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900';
+            }
+            fbEl.textContent = msg;
+        }
+
+        // =========================================================================
+        // EXPORTACIÓN DE CURVA CARACTERÍSTICA A CSV
+        // =========================================================================
+        function exportCurveToCSV() {
+            const headers = [
+                'Q_Ls', 'Q_m3h', 'RPM', 'rho_kgm3', 'r1_mm', 'r2_mm', 'beta1_deg', 'beta2_deg',
+                'U2_ms', 'Vr2_ms', 'Vt2_ms', 'incidencia_deg', 'H_Euler_ideal_m', 'H_Euler_slip_m',
+                'H_Real_m', 'DeltaP_kPa', 'Torque_Eje_Nm', 'P_Hidraulica_kW', 'P_Eje_kW', 'Eficiencia_Global_pct'
+            ];
+
+            const rows = [headers.join(',')];
+            const maxQ = Math.max(80, state.Q_Ls * 1.4);
+            const steps = 40;
+
+            for (let i = 0; i <= steps; i++) {
+                const q = (i / steps) * maxQ;
+                const res = calculatePumpPhysics(q);
+                const row = [
+                    q.toFixed(2),
+                    (q * 3.6).toFixed(2),
+                    state.rpm,
+                    state.rho,
+                    state.r1_mm,
+                    state.r2_mm,
+                    state.beta1_deg,
+                    state.beta2_deg,
+                    res.U2.toFixed(3),
+                    res.Vr2.toFixed(3),
+                    res.Vt2.toFixed(3),
+                    res.incidence_deg.toFixed(2),
+                    res.He_ideal.toFixed(3),
+                    res.He.toFixed(3),
+                    res.H.toFixed(3),
+                    res.dP_kPa.toFixed(2),
+                    res.T_shaft.toFixed(3),
+                    res.P_hyd_kW.toFixed(3),
+                    res.P_shaft_kW.toFixed(3),
+                    (res.eta_global * 100).toFixed(2)
+                ];
+                rows.push(row.join(','));
+            }
+
+            const csvContent = 'data:text/csv;charset=utf-8,' + rows.join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement('a');
+            link.setAttribute('href', encodedUri);
+            link.setAttribute('download', `Curva_Bomba_Centrifuga_CI3001_EAFIT_${state.rpm}rpm.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showToast('Archivo CSV exportado con 41 puntos de operación.');
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toastNotification');
+            const msgEl = document.getElementById('toastMessage');
+            const iconEl = document.getElementById('toastIcon');
+
+            msgEl.textContent = message;
+            iconEl.className = type === 'success'
+                ? 'fa-solid fa-circle-check text-emerald-400 text-lg'
+                : 'fa-solid fa-circle-info text-sky-400 text-lg';
+
+            toast.classList.remove('translate-y-24', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-24', 'opacity-0');
+            }, 3400);
+        }
+    </script>
+</body>
+</html>
